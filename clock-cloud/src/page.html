@@ -436,7 +436,7 @@ function renderAdmin(){
     <p class="note">ขาดงาน = วันที่ต้องทำงานแต่ไม่ได้ลงเวลาเข้า (ไม่นับวันหยุด วันลา วันร้านปิด และวันก่อนเริ่มงาน) · ป้าย “ไม่สาย” และ “ไม่ขาด” คือทำได้ครบทั้งช่วงที่เลือก · ถ้าพนักงานลืมลงเวลา เพิ่มย้อนหลังได้ที่แท็บรายงานรายเดือน</p>`;
     loadBonus();
   }
-  if(tab==='line'){ad.innerHTML='<h2>ส่งรูปเข้า LINE</h2><div class="msg" id="amsg"></div><div id="lineOut"><p class="note">กำลังโหลด…</p></div>';loadLine()}
+  if(tab==='line'){ad.innerHTML='<h2>แจ้งเตือนเข้า LINE</h2><div class="msg" id="amsg"></div><div id="lineOut"><p class="note">กำลังโหลด…</p></div>';loadLine()}
   if(tab==='settings'){
     const st=S.settings;
     ad.innerHTML=`<h2>ตั้งค่า</h2><div class="msg" id="amsg"></div>
@@ -467,11 +467,12 @@ async function loadLine(){
     if(!L.configured)h+=`<div class="panel"><b>ยังไม่ได้ใส่กุญแจ LINE บน Cloudflare</b><div class="note" style="margin:0">ต้องสร้างบัญชี LINE Official Account ของร้าน เปิด Messaging API แล้วใส่ Channel access token และ Channel secret ตามขั้นตอนในคู่มือ</div></div>`;
     else{
       h+=`<div class="panel"><div>สถานะ: ${L.linked?`<span class="tag ok">เชื่อมแล้ว (${L.linkedType==='group'?'กลุ่ม LINE':L.linkedType==='room'?'ห้องแชต':'แชตส่วนตัว'})</span>`:'<span class="tag late">ยังไม่ได้เชื่อม</span>'}</div>
-      ${L.code?`<div>ส่งรหัสนี้เข้าแชตของบัญชี LINE ร้าน (หรือในกลุ่มที่มีบัญชีร้านอยู่) ภายใน 30 นาที</div><div class="code">${esc(L.code)}</div><button data-act="lrefresh">เช็กว่าเชื่อมแล้วหรือยัง</button>`:`<div><button class="pri" data-act="lcode">${L.linked?'เปลี่ยนแชตที่รับรูป':'เชื่อม LINE'}</button></div>`}
+      ${L.code?`<div>ส่งรหัสนี้เข้าแชตของบัญชี LINE ร้าน (หรือในกลุ่มที่มีบัญชีร้านอยู่) ภายใน 30 นาที</div><div class="code">${esc(L.code)}</div><button data-act="lrefresh">เช็กว่าเชื่อมแล้วหรือยัง</button>`:`<div><button class="pri" data-act="lcode">${L.linked?'เปลี่ยนแชตที่รับแจ้งเตือน':'เชื่อม LINE'}</button></div>`}
       ${L.linked?`<div class="bar" style="margin:0"><button data-act="ltest">ส่งข้อความทดสอบ</button><button data-act="lunlink">เลิกเชื่อม</button></div>`:''}</div>`;
     }
-    h+=`<h3>ส่งรูปเมื่อไหร่</h3><form class="f" id="fLine"><label>ส่งเข้า LINE<select name="mode">${Object.entries(MODES).map(([k,v])=>`<option value="${k}"${L.mode===k?' selected':''}>${v}</option>`).join('')}</select></label><button class="pri">บันทึก</button></form>
+    h+=`<h3>แจ้งเตือนทุกครั้งที่ลงเวลา</h3><form class="f" id="fLine"><label>ส่งข้อความเข้า LINE<select name="mode">${Object.entries(MODES).map(([k,v])=>`<option value="${k}"${L.mode===k?' selected':''}>${v}</option>`).join('')}</select></label><button class="pri">บันทึก</button></form>
     <p class="note">LINE แบบฟรีส่งได้ 300 ข้อความต่อเดือน ส่งเข้ากลุ่มนับตามจำนวนคนในกลุ่ม ถ้าพนักงานเยอะ เลือก “เฉพาะตอนเข้างาน” หรือ “เฉพาะคนที่มาสาย” เพื่อประหยัด</p>
+    <p class="note">ส่งเป็นข้อความอย่างเดียว (ชื่อ เวลา มาสาย ใบหน้าไม่ตรง) รูปถ่ายดูได้ในแท็บวันนี้และรายงานรายเดือน</p>
     <h3>สรุปใครมา ใครยังไม่มา</h3>
     <form class="f" id="fSum">${[0,1,2,3].map(i=>`<label>รอบที่ ${i+1}<input type="time" value="${esc(L.summaryTimes[i]||'')}"></label>`).join('')}<button class="pri">บันทึกเวลาส่งสรุป</button></form>
     <p class="note">ส่งสรุปเข้า LINE ทุกวันตามเวลาที่ตั้ง (เว้นว่างทุกช่อง = ไม่ส่ง) แยกเป็น ยังไม่มา · มาแล้ว · ยังไม่ถึงเวลากะ · หยุด/ลา ${L.summaryNext?`· รอบถัดไป <b class="num">${hm(L.summaryNext)}</b> น.`:''} วันที่ตั้งเป็น “ร้านปิด” ในแท็บวันหยุดจะไม่ส่ง</p>

@@ -30,6 +30,20 @@ jobs:
       - run: npm install --no-save wrangler@4
       - name: Check build
         run: npx wrangler deploy --dry-run --outdir dist
+      - name: Prepare D1 database
+        if: github.event_name != 'pull_request' && env.HAS_CF == 'true'
+        run: |
+          NAME=$(node -e "const t=require('fs').readFileSync('wrangler.toml','utf8');console.log(t.match(/database_name\s*=\s*\"([^\"]+)\"/)[1])")
+          find_id() { npx wrangler d1 list --json | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const l=JSON.parse(d);const x=l.find(r=>r.name===process.argv[1]);console.log(x?x.uuid:'')})" "$NAME"; }
+          ID=$(find_id)
+          if [ -z "$ID" ]; then
+            echo "สร้างฐานข้อมูล D1 ชื่อ $NAME"
+            npx wrangler d1 create "$NAME"
+            ID=$(find_id)
+          fi
+          if [ -z "$ID" ]; then echo "::error::สร้างหรือหาฐานข้อมูล D1 ไม่ได้ ตรวจว่า API Token มีสิทธิ์ D1 Edit"; exit 1; fi
+          sed -i "s/^database_id = .*/database_id = \"$ID\"/" wrangler.toml
+          echo "ใช้ฐานข้อมูล $NAME ($ID)"
       - name: Deploy
         if: github.event_name != 'pull_request' && env.HAS_CF == 'true'
         run: npx wrangler deploy
