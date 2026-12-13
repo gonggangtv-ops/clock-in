@@ -128,6 +128,10 @@ body.noout .hrs{display:none!important}
 .gal figcaption b{display:block;font-size:22px;line-height:1.2}
 .gal figcaption .t{font-family:"Space Grotesk","IBM Plex Sans Thai",sans-serif;font-size:30px;font-weight:700;line-height:1.1}
 .gal figcaption .lt{display:inline-block;background:var(--red);color:#fff;border-radius:99px;padding:1px 10px;font-size:14px;font-weight:600;margin-left:6px;vertical-align:middle}
+.gal figure.new{outline:4px solid var(--co);outline-offset:3px;animation:pop .6s ease-out}
+@keyframes pop{0%{transform:scale(.92);opacity:.4}100%{transform:none;opacity:1}}
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,140%);background:var(--co);color:#fff;padding:14px 22px;border-radius:14px;font-size:18px;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.25);transition:transform .3s;z-index:20;max-width:92vw}
+#toast.on{transform:translate(-50%,0)}
 .gal .nophoto{display:grid;place-items:center;height:100%;color:var(--mute);font-size:15px}
 .bigview img{width:100%;max-height:72vh;object-fit:contain;border-radius:14px;background:#000}
 .bigview .cap{font-size:20px;margin:12px 0 4px}
@@ -261,7 +265,7 @@ let rep={month:dkey(Date.now()).slice(0,7),list:null,open:null};
 let offs={month:dkey(Date.now()).slice(0,7),list:null};
 let bon={range:'m0',from:'',to:'',rows:null,open:null};
 let faceFor=null,sumText='';
-let gal={day:dkey(Date.now()),list:null,month:''};
+let gal={day:dkey(Date.now()),list:null,month:'',follow:true,seen:null,sig:''};
 
 /* ---------- state ---------- */
 const active=()=>S.staff.filter(s=>s.active).sort((a,b)=>a.name.localeCompare(b.name,'th'));
@@ -303,7 +307,7 @@ function renderKiosk(){
   $('#faceBtn').hidden=!(ready&&S.settings.faceMode&&S.settings.faceMode!=='off'&&list.some(s=>s.faces>0));
   if(ready)$('#kNote').textContent='';
 }
-function renderAll(){document.body.classList.toggle('noout',!useOut());renderKiosk();if(unlocked&&!$('#admin').hidden&&tab==='today')renderAdmin()}
+function renderAll(){document.body.classList.toggle('noout',!useOut());renderKiosk();if(unlocked&&!$('#admin').hidden){if(tab==='today')renderAdmin();if(tab==='photos')drawGal()}}
 
 /* ---------- overlay / flow ---------- */
 function openOv(html){clearTimeout(doneT);box.style.width='';box.innerHTML=html;ov.hidden=false}
@@ -616,6 +620,7 @@ async function loadLine(){
 
 /* ---------- รูปเข้างาน (รูปใหญ่ + เวลาที่มา) ---------- */
 async function loadGal(force){
+  if(gal.day===dkey(Date.now())){drawGal();return}
   const m=gal.day.slice(0,7);
   if(force||gal.month!==m||!gal.list){
     try{const r=await api('/api/admin/report?month='+encodeURIComponent(m));gal.list=r.punches;gal.month=m}
@@ -623,16 +628,35 @@ async function loadGal(force){
   }
   drawGal();
 }
+// วันนี้: อัปเดตเองจากข้อมูลล่าสุดทุก 10 วินาที คนที่เพิ่งมาขึ้นก่อนและมีกรอบเด่น
 function drawGal(){
-  const out=$('#gOut');if(!out||!gal.list)return;
-  const ins=gal.list.filter(e=>e.day===gal.day&&e.type==='in').sort((a,b)=>a.ts-b.ts);
+  const out=$('#gOut');if(!out)return;
+  const today=dkey(Date.now());
+  if(gal.follow&&gal.day!==today){gal.day=today;const d=$('#gDay');if(d)d.value=today;gal.seen=null}
+  const live=gal.day===today;
+  const src=live?S.punches:gal.list;if(!src)return;
+  let ins=src.filter(e=>e.day===gal.day&&e.type==='in').sort((a,b)=>a.ts-b.ts);
   const seen=new Set();const first=ins.filter(e=>!seen.has(e.sid)&&seen.add(e.sid));
+  if(live)first.reverse();
+  const sig=gal.day+'|'+first.map(e=>e.id+(e.photo||'')).join(',')+'|'+active().length;
+  if(sig===gal.sig&&out.querySelector('.gal'))return;
+  gal.sig=sig;
+  const fresh=new Set();
+  if(live){if(gal.seen)for(const e of first)if(!gal.seen.has(e.id))fresh.add(e.id);gal.seen=new Set(first.map(e=>e.id))}else gal.seen=null;
   const came=new Set(first.map(e=>e.sid));
-  const missing=active().filter(s=>!came.has(s.id));
-  out.innerHTML=`<p class="note" style="margin:0 0 12px">${thDate(gal.day)} · มา ${first.length} คน · เรียงตามเวลาที่มา · แตะรูปเพื่อดูเต็มจอ</p>
-  <div class="gal">${first.map(e=>{const cap=`${e.name} · มา ${hm(e.ts)} น.${e.late>0?' · สาย '+e.late+' นาที':''}`;return `<figure data-gal="${esc(e.photo||'')}" data-cap="${esc(cap)}">${e.photo?`<img src="${photoUrl(e.photo)}" alt="${esc(e.name)}" loading="lazy">`:'<div class="nophoto">ไม่มีรูป</div>'}<figcaption><b>${esc(e.name)}</b><span class="t">${hm(e.ts)}</span> น.${e.late>0?`<span class="lt">สาย ${e.late} น.</span>`:''}${FACE_TAG[e.face]||''}</figcaption></figure>`}).join('')||'<div class="empty">ยังไม่มีใครลงเวลาวันนี้</div>'}</div>
-  ${missing.length?`<h3>ยังไม่มา / ไม่ได้มา (${missing.length})</h3><p>${missing.map(s=>esc(s.name)).join(' · ')}</p>`:''}`;
+  const missing=active().filter(s=>!came.has(s.id)&&(!live||s.today==='work'||s.today===undefined));
+  out.innerHTML=`<p class="note" style="margin:0 0 12px">${thDate(gal.day)} · มา ${first.length} คน · ${live?'<b style="color:var(--coi)">อัปเดตอัตโนมัติ</b> · คนที่เพิ่งมาอยู่ก่อน':'เรียงตามเวลาที่มา'} · แตะรูปเพื่อดูเต็มจอ</p>
+  <div class="gal">${first.map(e=>{const cap=`${e.name} · มา ${hm(e.ts)} น.${e.late>0?' · สาย '+e.late+' นาที':''}`;return `<figure class="${fresh.has(e.id)?'new':''}" data-gal="${esc(e.photo||'')}" data-cap="${esc(cap)}">${e.photo?`<img src="${photoUrl(e.photo)}" alt="${esc(e.name)}" loading="lazy">`:'<div class="nophoto">ไม่มีรูป</div>'}<figcaption><b>${esc(e.name)}</b><span class="t">${hm(e.ts)}</span> น.${e.late>0?`<span class="lt">สาย ${e.late} น.</span>`:''}${FACE_TAG[e.face]||''}</figcaption></figure>`}).join('')||`<div class="empty">${live?'ยังไม่มีใครลงเวลาวันนี้ หน้านี้จะขึ้นรูปเองเมื่อมีคนมา':'ไม่มีคนลงเวลาวันนี้'}</div>`}</div>
+  ${missing.length?`<h3>${live?'ยังไม่มา':'ไม่ได้มา'} (${missing.length})</h3><p>${missing.map(s=>esc(s.name)).join(' · ')}</p>`:''}`;
+  if(fresh.size){
+    const names=first.filter(e=>fresh.has(e.id)).map(e=>`${e.name} ${hm(e.ts)} น.${e.late>0?' (สาย '+e.late+' น.)':''}`);
+    toast('เพิ่งเข้างาน: '+names.join(', '));
+    gal.unread=(gal.unread||0)+fresh.size;if(document.hidden)document.title=`(${gal.unread}) มีคนเข้างาน`;
+  }
 }
+let toastT=null;
+function toast(t){let el=$('#toast');if(!el){el=document.createElement('div');el.id='toast';el.setAttribute('role','status');document.body.appendChild(el)}el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),6000)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){gal.unread=0;document.title='ลงเวลาเข้างาน'}});
 
 /* ---------- วันหยุด ---------- */
 async function loadOffs(){
@@ -779,7 +803,7 @@ document.addEventListener('click',async ev=>{
   if(t.dataset.sid){const s=S.staff.find(x=>x.id===t.dataset.sid);if(s)startStaff(s,'pin');return}
   if(t.dataset.type&&flow){flow.type=t.dataset.type;if(flow.via==='face')return doSave();return S.settings.requirePhoto?stepPhoto():doSave()}
   if(t.dataset.big){openOv(`<img class="bigimg" src="${esc(t.dataset.big)}" alt=""><p class="sub">${esc(t.dataset.cap)}</p><button data-act="close">ปิด</button>`);return}
-  if(t.dataset.tab){tab=t.dataset.tab;if(tab==='report')rep.list=null;if(tab==='offs')offs.list=null;if(tab==='bonus')bon.rows=null;if(tab==='photos')gal.list=null;renderAdmin();return}
+  if(t.dataset.tab){tab=t.dataset.tab;if(tab==='report')rep.list=null;if(tab==='offs')offs.list=null;if(tab==='bonus')bon.rows=null;if(tab==='photos'){gal.list=null;gal.sig=''}renderAdmin();return}
   if(t.dataset.open){rep.open=rep.open===t.dataset.open?null:t.dataset.open;drawReport();return}
   if(t.dataset.edit){const s=S.staff.find(x=>x.id===t.dataset.edit);const f=$('#fStaff');if(!s||!f)return;f.elements.eid.value=s.id;f.elements.name.value=s.name;f.elements.pin.value='';f.elements.shift.value=s.shift||'';f.elements.active.checked=s.active;f.querySelectorAll('[name=od]').forEach(c=>c.checked=s.offdays.includes(+c.value));$('#sBtn').textContent='บันทึกการแก้ไข';f.scrollIntoView({behavior:'smooth',block:'center'});f.elements.name.focus();return}
   if(t.dataset.card){const s=S.staff.find(x=>x.id===t.dataset.card);if(!s)return;openOv(`<h2>${esc(s.name)}</h2><p class="sub">บัตรลงเวลา · แคปหน้าจอแล้วพิมพ์ติดบัตรพนักงาน</p><div id="qr"></div><button data-act="close">ปิด</button>`);if(typeof QRCode==='function')new QRCode($('#qr'),{text:'CLK:'+s.id,width:240,height:240});else $('#qr').textContent='โหลดตัวสร้าง QR ไม่ได้';return}
@@ -811,8 +835,8 @@ document.addEventListener('click',async ev=>{
   if(a==='fshot'){const sid=faceFor&&faceFor.sid;grabPhoto('ลงทะเบียนใบหน้า','หน้าตรง แสงพอ ให้ใบหน้าอยู่ในวงรี','#faceIn',async c=>{await faceOv(sid);enrollFrom(c,'photo')})}
   if(a==='fdone'){faceFor=null;closeOv();await refresh();if(tab==='staff')renderAdmin()}
   if(a==='fclear'){if(!arm(t,'ยืนยันลบ'))return;try{await api('/api/admin/face-clear',{sid:faceFor.sid});faceFor=null;closeOv();await refresh();renderAdmin();setMsg('ลบข้อมูลใบหน้าแล้ว')}catch(e){const p=$('#perr');if(p)p.textContent=e.message}}
-  if(a==='gprev'||a==='gnext'){gal.day=addDay(gal.day,a==='gprev'?-1:1);$('#gDay').value=gal.day;loadGal()}
-  if(a==='gtoday'){gal.day=dkey(Date.now());$('#gDay').value=gal.day;loadGal(true)}
+  if(a==='gprev'||a==='gnext'){gal.day=addDay(gal.day,a==='gprev'?-1:1);gal.follow=gal.day===dkey(Date.now());$('#gDay').value=gal.day;gal.sig='';loadGal()}
+  if(a==='gtoday'){gal.day=dkey(Date.now());gal.follow=true;gal.sig='';$('#gDay').value=gal.day;refresh().then(()=>drawGal())}
   if(a==='oload'){offs.month=$('#oMonth').value||offs.month;offs.list=null;$('#oOut').innerHTML='<p class="note">กำลังโหลด…</p>';loadOffs()}
   if(a==='bload'){const r=$('#bRange').value;bon.range=r;if(r==='c'){bon.from=$('#bFrom').value;bon.to=$('#bTo').value}else bon.from='';bon.open=null;$('#bOut').innerHTML='<p class="note">กำลังคำนวณ…</p>';loadBonus()}
   if(a==='bcsv'){try{await navigator.clipboard.writeText(bonusCsv());setMsg('คัดลอกแล้ว วางใน Excel หรือ Google Sheets ได้เลย')}catch(e){setMsg('คัดลอกไม่ได้ในเบราว์เซอร์นี้')}}
@@ -864,13 +888,15 @@ document.addEventListener('submit',async ev=>{
   }catch(e){setMsg('บันทึกไม่สำเร็จ: '+e.message)}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!ov.hidden)closeOv();if(!ov.hidden&&flow?.onPin&&/^\d$/.test(e.key)&&$('#dots')){flow.pin+=e.key;drawDots();if(flow.pin.length===4)flow.onPin(flow.pin)}});
-document.addEventListener('change',e=>{if(e.target.id==='gDay'&&e.target.value){gal.day=e.target.value;loadGal()}if(e.target.id==='bFrom'||e.target.id==='bTo'){const r=$('#bRange');if(r)r.value='c'}});
+document.addEventListener('change',e=>{if(e.target.id==='gDay'&&e.target.value){gal.day=e.target.value;gal.follow=gal.day===dkey(Date.now());gal.sig='';loadGal()}if(e.target.id==='bFrom'||e.target.id==='bTo'){const r=$('#bRange');if(r)r.value='c'}});
 addEventListener('hashchange',()=>{if(location.hash==='#admin')gate();else if(!$('#admin').hidden)showKiosk()});
 
 /* ---------- boot ---------- */
 tick();setInterval(tick,1000);
 refresh().then(()=>{if(location.hash==='#admin')gate();if(ready&&S.settings.faceMode&&S.settings.faceMode!=='off'&&S.staff.some(s=>s.faces))loadFace().catch(()=>{})});
 setInterval(()=>{if(ov.hidden&&document.visibilityState==='visible')refresh()},20000);
+// เปิดหน้ารูปเข้างานของวันนี้อยู่: ดึงข้อมูลถี่ขึ้น (ทุก 10 วินาที แม้สลับไปแท็บอื่นของเบราว์เซอร์)
+setInterval(()=>{if(unlocked&&!$('#admin').hidden&&tab==='photos'&&gal.day===dkey(Date.now())&&!faceFor)refresh()},10000);
 }
 </script>
 </body>
