@@ -541,7 +541,7 @@ function renderAdmin(){
     ad.innerHTML=`<h2>พนักงาน</h2><div class="msg" id="amsg"></div>
     <form class="f" id="fStaff"><input type="hidden" name="eid"><label>ชื่อเล่น / ชื่อ<input name="name" required maxlength="40"></label><label>PIN 4 หลัก<input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="เว้นว่าง = ใช้ PIN เดิม"></label><label>เวลาเข้ากะ<input type="time" name="shift" value="09:00"></label><label class="ck"><input type="checkbox" name="active" checked> ยังทำงานอยู่</label><label style="grid-column:1/-1">หยุดประจำทุกสัปดาห์<span class="days">${WD.map((d,i)=>`<label><input type="checkbox" name="od" value="${i}"> ${d}</label>`).join('')}</span></label><button class="pri" id="sBtn">เพิ่มพนักงาน</button></form>
     <h3>รายชื่อ (${all.length})</h3>
-    <div class="rows">${all.map(s=>`<div class="row"><span class="who">${esc(s.name)}${s.active?'':' <span class="tag">ลาออกแล้ว</span>'}</span><span class="t">กะ <b class="num">${esc(s.shift||'—')}</b> · หยุด ${s.offdays.length?s.offdays.map(i=>WD[i]).join(' '):'—'} · PIN ${s.hasPin?'ตั้งแล้ว':'<b style="color:var(--red)">ยังไม่ตั้ง</b>'}</span><button data-edit="${esc(s.id)}">แก้ไข</button><button data-card="${esc(s.id)}">บัตร QR</button><button data-face="${esc(s.id)}">ใบหน้า (${s.faces})</button></div>`).join('')||'<div class="empty">ยังไม่มีพนักงาน เพิ่มคนแรกจากฟอร์มด้านบน</div>'}</div>`;
+    <div class="rows">${all.map(s=>`<div class="row"><span class="who">${esc(s.name)}${s.active?'':' <span class="tag">ลาออกแล้ว</span>'}</span><span class="t">กะ <b class="num">${esc(s.shift||'—')}</b> · หยุด ${s.offdays.length?s.offdays.map(i=>WD[i]).join(' '):'—'} · PIN ${s.hasPin?'ตั้งแล้ว':'<b style="color:var(--red)">ยังไม่ตั้ง</b>'}</span><button data-edit="${esc(s.id)}">แก้ไข</button><button data-card="${esc(s.id)}">บัตร QR</button><button data-face="${esc(s.id)}">ใบหน้า (${s.faces})</button><button data-sdel="${esc(s.id)}">ลบ</button></div>`).join('')||'<div class="empty">ยังไม่มีพนักงาน เพิ่มคนแรกจากฟอร์มด้านบน</div>'}</div>`;
   }
   if(tab==='photos'){
     ad.innerHTML=`<h2>รูปเข้างาน</h2>
@@ -786,6 +786,16 @@ document.addEventListener('click',async ev=>{
     if(!arm(t,'ยืนยันลบ'))return;
     try{await api('/api/admin/delete',{id:t.dataset.del});setMsg('ลบแล้ว');await loadReport();refresh()}catch(e){setMsg(e.message)}return;
   }
+  if(t.dataset.sdel){
+    const s=S.staff.find(x=>x.id===t.dataset.sdel);if(!s)return;
+    if(!arm(t,'ยืนยันลบ'))return;
+    try{await api('/api/admin/staff-delete',{id:s.id});await refresh();renderAdmin();setMsg('ลบ '+s.name+' แล้ว')}
+    catch(e){
+      if(e.status===409)openOv(`<h2>ลบ ${esc(s.name)}?</h2><p class="sub">${esc(e.message)} ถ้าลบ ประวัติลงเวลาและรูปของคนนี้จะหายทั้งหมด<br>ถ้าเป็นพนักงานที่ลาออก แนะนำให้กด “แก้ไข” แล้วเอาติ๊ก “ยังทำงานอยู่” ออกแทน (เก็บประวัติไว้)</p><div class="big2"><button class="pri" data-act="sdelall" data-id="${esc(s.id)}">ลบพร้อมประวัติทั้งหมด</button><button data-act="close">ยกเลิก</button></div>`);
+      else setMsg(e.message);
+    }
+    return;
+  }
   if(t.dataset.revoke){
     if(!arm(t,'ยืนยัน'))return;
     try{await api('/api/admin/device-revoke',{id:t.dataset.revoke});loadDevices()}catch(e){setMsg(e.message)}return;
@@ -807,6 +817,7 @@ document.addEventListener('click',async ev=>{
   if(a==='bcsv'){try{await navigator.clipboard.writeText(bonusCsv());setMsg('คัดลอกแล้ว วางใน Excel หรือ Google Sheets ได้เลย')}catch(e){setMsg('คัดลอกไม่ได้ในเบราว์เซอร์นี้')}}
   if(a==='sumview'){const o=$('#sumOut');try{const r=await api('/api/admin/summary');sumText=r.text;if(o)o.innerHTML=`<pre class="sum">${esc(r.text)}</pre>`}catch(e){setMsg(e.message)}}
   if(a==='sumsend'){try{await api('/api/admin/summary-send',{});setMsg('ส่งสรุปเข้า LINE แล้ว')}catch(e){setMsg(e.message)}}
+  if(a==='sdelall'){if(!arm(t,'ยืนยันอีกครั้ง'))return;try{await api('/api/admin/staff-delete',{id:t.dataset.id,withHistory:true});closeOv();await refresh();renderAdmin();setMsg('ลบแล้ว')}catch(e){setMsg(e.message);closeOv()}}
   if(a==='close'){clearInterval(scanPoll);closeOv()}
   if(a==='scan')scanCard();
   if(a==='facescan')scanFace();
