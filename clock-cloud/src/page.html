@@ -113,6 +113,30 @@ tr.click:hover td{background:var(--pale)}
 .chip button.arm,button.arm{background:var(--red);color:#fff}
 .bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
 .msg{font-size:14px;color:var(--coi);min-height:20px}
+.tile.away{opacity:.55}
+.tag.warn{color:var(--red);border:1.5px solid var(--red)}
+.days{display:flex;gap:6px;flex-wrap:wrap}
+.days label{display:flex!important;align-items:center;gap:4px;color:var(--ink)!important;background:var(--bg);border-radius:10px;padding:0 10px;min-height:44px}
+.cal{border-collapse:separate;border-spacing:3px;width:auto}
+.cal th,.cal td{border:0;padding:0;text-align:center;font-size:12px}
+.cal th.nm,.cal td.nm{text-align:left;padding-right:8px;font-size:14px;font-weight:600;white-space:nowrap;position:sticky;left:0;background:var(--bg);z-index:1}
+.cal th.we{color:var(--red)}
+.cal button{min-height:40px;width:40px;padding:0;border-radius:8px;font-size:13px;background:var(--pale)}
+.cal button.off{background:var(--line);color:var(--mute)}
+.cal button.wk{background:var(--line);color:var(--mute);opacity:.6}
+.cal button.leave{background:#f4b400;color:#1a1300}
+.cal button.closed{background:var(--ink);color:var(--bg)}
+.cal button.work{background:var(--co);color:#fff}
+.cal .today button{outline:2px solid var(--coi);outline-offset:1px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;color:var(--mute);margin:10px 0}
+.legend i{display:inline-block;width:16px;height:16px;border-radius:4px;vertical-align:-3px;margin-right:4px}
+.rank{font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:20px;color:var(--coi)}
+.score{font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:22px}
+.badge{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--co);color:#fff;margin:1px 2px 1px 0}
+.faces{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin:10px 0}
+.faces img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;cursor:pointer;border:3px solid transparent}
+.faces img.done{border-color:var(--co);opacity:.6}
+pre.sum{white-space:pre-wrap;background:var(--pale);padding:14px;border-radius:14px;font:15px/1.6 "IBM Plex Sans Thai",sans-serif;margin:0}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
 </style>
 </head>
@@ -138,7 +162,7 @@ tr.click:hover td{background:var(--pale)}
   <header class="abar">
     <div class="top"><h1>ผู้ดูแลระบบลงเวลา</h1><div class="bar" style="margin:0"><button class="out" data-act="exit">หน้าลงเวลา</button><button class="out" data-act="logout">ออกจากระบบ</button></div></div>
     <nav class="tabs" id="tabs">
-      <button data-tab="today" class="on">วันนี้</button><button data-tab="report">รายงานรายเดือน</button><button data-tab="staff">พนักงาน</button><button data-tab="line">LINE</button><button data-tab="settings">ตั้งค่า</button>
+      <button data-tab="today" class="on">วันนี้</button><button data-tab="report">รายงานรายเดือน</button><button data-tab="offs">วันหยุด</button><button data-tab="bonus">โบนัส</button><button data-tab="staff">พนักงาน</button><button data-tab="line">LINE</button><button data-tab="settings">ตั้งค่า</button>
     </nav>
   </header>
   <div id="ad"></div>
@@ -147,6 +171,7 @@ tr.click:hover td{background:var(--pale)}
 <div id="ov" hidden><div class="box" id="box" role="dialog" aria-modal="true"></div></div>
 <input type="file" id="camIn" accept="image/*" capture="user" hidden>
 <input type="file" id="qrIn" accept="image/*" capture="environment" hidden>
+<input type="file" id="faceIn" accept="image/*" capture="user" hidden>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
@@ -162,6 +187,26 @@ const hm=ts=>{const d=new Date(ts+TZ);return pad(d.getUTCHours())+':'+pad(d.getU
 const dur=m=>{m=Math.round(m);return Math.floor(m/60)+' ชม. '+pad(m%60)+' น.'};
 const thDate=k=>{const[y,m,d]=k.split('-').map(Number);return new Date(Date.UTC(y,m-1,d,5)).toLocaleDateString('th-TH',{weekday:'short',day:'numeric',month:'short',timeZone:'Asia/Bangkok'})};
 const photoUrl=id=>id?'/photo/'+encodeURIComponent(id)+'.jpg':'';
+const WD=['อา','จ','อ','พ','พฤ','ศ','ส'];
+const KIND={off:'หยุด',leave:'ลา',closed:'ร้านปิด'};
+const FACE_TAG={mismatch:'<span class="tag warn">หน้าไม่ตรง</span>',noface:'<span class="tag warn">ไม่เห็นหน้า</span>'};
+const addDay=(k,n)=>{const[y,m,d]=k.split('-').map(Number);const t=new Date(Date.UTC(y,m-1,d+n));return t.getUTCFullYear()+'-'+pad(t.getUTCMonth()+1)+'-'+pad(t.getUTCDate())};
+
+/* ---------- ใบหน้า: คำนวณลายใบหน้าในเครื่อง (ไม่ส่งรูปไปที่อื่น) ---------- */
+const FACE_CDN='https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15';
+let faceP=null;
+function loadFace(){
+  if(faceP)return faceP;
+  faceP=new Promise((res,rej)=>{if(window.faceapi)return res();const sc=document.createElement('script');sc.src=FACE_CDN+'/dist/face-api.js';sc.onload=res;sc.onerror=()=>rej(new Error('โหลดตัวจดจำใบหน้าไม่ได้'));document.head.appendChild(sc)})
+  .then(async()=>{const f=window.faceapi;const m=FACE_CDN+'/model';await f.nets.ssdMobilenetv1.loadFromUri(m);await f.nets.faceLandmark68Net.loadFromUri(m);await f.nets.faceRecognitionNet.loadFromUri(m);return f});
+  faceP.catch(()=>{faceP=null});
+  return faceP;
+}
+async function faceDesc(src){
+  const f=await loadFace();
+  const r=await f.detectSingleFace(src,new f.SsdMobilenetv1Options({minConfidence:.5})).withFaceLandmarks().withFaceDescriptor();
+  return r?Array.from(r.descriptor,x=>Math.round(x*1e5)/1e5):null;
+}
 
 /* ---------- API ---------- */
 const tok={dev:localStorage.getItem('clk_dev')||'',adm:localStorage.getItem('clk_adm')||''};
@@ -183,6 +228,9 @@ let S={staff:[],punches:[],settings:{grace:5,requirePhoto:true,qrPin:false},toda
 let ready=false,needDevice=false,needSetup=false;
 let flow=null,doneT=null,unlocked=false,tab='today';
 let rep={month:dkey(Date.now()).slice(0,7),list:null,open:null};
+let offs={month:dkey(Date.now()).slice(0,7),list:null};
+let bon={range:'m0',from:'',to:'',rows:null,open:null};
+let faceFor=null,sumText='';
 
 /* ---------- state ---------- */
 const active=()=>S.staff.filter(s=>s.active).sort((a,b)=>a.name.localeCompare(b.name,'th'));
@@ -211,8 +259,9 @@ function renderKiosk(){
   g.innerHTML=list.map(s=>{
     const o=openIn(s.id);
     const last=S.punches.filter(e=>e.sid===s.id&&e.day===today).pop();
-    const st=o?'เข้างาน '+hm(o.ts):last?'ออกงาน '+hm(last.ts):'ยังไม่ลงเวลา';
-    return `<button class="tile${o?' in':''}" data-sid="${esc(s.id)}"><span class="av">${esc(s.name.trim().charAt(0))}</span><span class="nm">${esc(s.name)}</span><span class="st">${st}</span></button>`}).join('');
+    const away=!o&&!last&&s.today&&s.today!=='work';
+    const st=o?'เข้างาน '+hm(o.ts):last?'ออกงาน '+hm(last.ts):away?'วันนี้'+KIND[s.today]:'ยังไม่ลงเวลา';
+    return `<button class="tile${o?' in':''}${away?' away':''}" data-sid="${esc(s.id)}"><span class="av">${esc(s.name.trim().charAt(0))}</span><span class="nm">${esc(s.name)}</span><span class="st">${st}</span></button>`}).join('');
   $('#kEmpty').hidden=!(ready&&!list.length);
   $('#cAll').textContent=list.length;
   $('#cIn').textContent=list.filter(s=>openIn(s.id)).length;
@@ -251,11 +300,12 @@ function stepPhoto(){
 async function doSave(){
   openOv(`<h2>กำลังบันทึก…</h2>${flow.photo?`<img class="prev" src="${flow.photo}" alt="">`:''}`);
   try{
-    const r=await api('/api/punch',{sid:flow.s.id,type:flow.type,pin:flow.okPin||'',via:flow.via,photo:flow.photo||null});
+    const r=await api('/api/punch',{sid:flow.s.id,type:flow.type,pin:flow.okPin||'',via:flow.via,photo:flow.photo||null,face:flow.face||null});
     const e=r.entry;S.punches.push(e);renderAll();
     openOv(`<div class="ok num">${hm(e.ts)}</div><h2 style="margin-top:10px">${e.type==='in'?'เข้างานแล้ว':'ออกงานแล้ว'}</h2><p class="sub">${esc(flow.s.name)}</p>${e.late>0?`<div class="late">มาสาย ${e.late} นาที</div>`:''}<button data-act="close" style="margin-top:16px">ตกลง</button>`);
     doneT=setTimeout(closeOv,4000);
   }catch(err){
+    if(err.status===422&&err.data&&err.data.face){flow.photo=null;return openOv(`<h2>ยืนยันตัวตนไม่ผ่าน</h2><p class="sub">${esc(err.message)}</p><div class="big2"><button class="pri" data-act="snap">ถ่ายรูปใหม่</button><button data-act="close">ยกเลิก</button></div><div class="err" id="perr"></div>`)}
     openOv(`<h2>บันทึกไม่สำเร็จ</h2><p class="sub">${esc(err.message)}</p><div class="big2"><button class="pri" data-act="retry">ลองอีกครั้ง</button><button data-act="close">ยกเลิก</button></div>`);
   }
 }
@@ -265,8 +315,16 @@ function loadImg(f){return new Promise((res,rej)=>{const u=URL.createObjectURL(f
 function toCanvas(img,max){const r=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*r);c.height=Math.round(img.naturalHeight*r);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c}
 $('#camIn').addEventListener('change',async ev=>{
   const f=ev.target.files[0];ev.target.value='';if(!f||!flow)return;
-  try{const img=await loadImg(f);flow.photo=toCanvas(img,720).toDataURL('image/jpeg',.75);doSave()}
-  catch(e){const p=$('#perr');if(p)p.textContent='ถ่ายรูปไม่สำเร็จ ลองอีกครั้ง'}
+  let c;
+  try{c=toCanvas(await loadImg(f),720);flow.photo=c.toDataURL('image/jpeg',.75)}
+  catch(e){const p=$('#perr');if(p)p.textContent='ถ่ายรูปไม่สำเร็จ ลองอีกครั้ง';return}
+  flow.face=null;
+  if(S.settings.faceMode&&S.settings.faceMode!=='off'&&flow.s.faces>0){
+    openOv(`<h2>กำลังตรวจใบหน้า…</h2><img class="prev" src="${flow.photo}" alt="">`);
+    try{flow.face={d:await faceDesc(c)}}catch(e){flow.face={err:true}}
+    if(!flow)return;
+  }
+  doSave();
 });
 
 /* ---------- QR ---------- */
@@ -333,14 +391,15 @@ function renderAdmin(){
       const mine=S.punches.filter(e=>e.sid===s.id&&(e.day===today||(o&&e.day===o.day)));
       const fin=mine.find(e=>e.type==='in'&&e.day===today)||mine.find(e=>e.type==='in');
       const outs=mine.filter(e=>e.type==='out');const lo=outs[outs.length-1];
-      const late=fin&&fin.late>0?`<span class="tag late">สาย ${fin.late} น.</span>`:'';
+      const late=(fin&&fin.late>0?`<span class="tag late">สาย ${fin.late} น.</span>`:'')+[...new Set(mine.map(e=>FACE_TAG[e.face]||''))].join('');
       const ph=mine.filter(e=>e.photo).map(e=>`<img class="th" src="${photoUrl(e.photo)}" data-big="${photoUrl(e.photo)}" data-cap="${esc(s.name+' · '+(e.type==='in'?'เข้า ':'ออก ')+hm(e.ts))}" alt="รูป ${esc(s.name)}">`).join('');
-      return `<div class="row"><span class="who">${esc(s.name)}</span>${o?'<span class="tag in">กำลังทำงาน</span>':fin?'<span class="tag">ออกแล้ว</span>':'<span class="tag">ยังไม่มา</span>'}${late}<span class="t">เข้า <b class="num">${fin?hm(fin.ts):'—'}</b> · ออก <b class="num">${lo?hm(lo.ts):'—'}</b> · กะ <span class="num">${esc(s.shift||'—')}</span></span>${ph}</div>`}).join('');
+      return `<div class="row"><span class="who">${esc(s.name)}</span>${o?'<span class="tag in">กำลังทำงาน</span>':fin?'<span class="tag">ออกแล้ว</span>':s.today!=='work'?`<span class="tag">${KIND[s.today]||'หยุด'}</span>`:'<span class="tag late">ยังไม่มา</span>'}${late}<span class="t">เข้า <b class="num">${fin?hm(fin.ts):'—'}</b> · ออก <b class="num">${lo?hm(lo.ts):'—'}</b> · กะ <span class="num">${esc(s.shift||'—')}</span></span>${ph}</div>`}).join('');
     const nIn=list.filter(s=>openIn(s.id)).length;const nLate=new Set(ents.filter(e=>e.type==='in'&&e.late>0).map(e=>e.sid)).size;
-    const came=new Set(ents.filter(e=>e.type==='in').map(e=>e.sid)).size;
+    const came=new Set(ents.filter(e=>e.type==='in').map(e=>e.sid)).size;const due=list.filter(s=>s.today==='work').length;
     ad.innerHTML=`<h2>${new Date().toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'long',timeZone:'Asia/Bangkok'})}</h2>
-    <div class="kp"><div><b>${nIn}</b><span>กำลังทำงาน</span></div><div><b>${came}/${list.length}</b><span>มาทำงานวันนี้</span></div><div><b style="color:var(--red)">${nLate}</b><span>มาสาย</span></div></div>
-    <div class="rows">${rows||'<div class="empty">ยังไม่มีพนักงาน ไปที่แท็บ “พนักงาน” เพื่อเพิ่ม</div>'}</div>`;
+    <div class="kp"><div><b>${nIn}</b><span>กำลังทำงาน</span></div><div><b>${came}/${due}</b><span>มาแล้ว / ต้องมาวันนี้</span></div><div><b style="color:var(--red)">${nLate}</b><span>มาสาย</span></div><div><b>${list.length-due}</b><span>หยุด / ลา</span></div></div>
+    <div class="rows">${rows||'<div class="empty">ยังไม่มีพนักงาน ไปที่แท็บ “พนักงาน” เพื่อเพิ่ม</div>'}</div>
+    <div class="bar"><button data-act="sumview">ดูข้อความสรุปวันนี้</button></div><div class="msg" id="amsg"></div><div id="sumOut">${sumText?`<pre class="sum">${esc(sumText)}</pre>`:''}</div>`;
   }
   if(tab==='report'){
     ad.innerHTML=`<h2>รายงานรายเดือน</h2>
@@ -354,15 +413,35 @@ function renderAdmin(){
   if(tab==='staff'){
     const all=[...S.staff].sort((a,b)=>(!a.active)-(!b.active)||a.name.localeCompare(b.name,'th'));
     ad.innerHTML=`<h2>พนักงาน</h2><div class="msg" id="amsg"></div>
-    <form class="f" id="fStaff"><input type="hidden" name="eid"><label>ชื่อเล่น / ชื่อ<input name="name" required maxlength="40"></label><label>PIN 4 หลัก<input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="เว้นว่าง = ใช้ PIN เดิม"></label><label>เวลาเข้ากะ<input type="time" name="shift" value="09:00"></label><label class="ck"><input type="checkbox" name="active" checked> ยังทำงานอยู่</label><button class="pri" id="sBtn">เพิ่มพนักงาน</button></form>
+    <form class="f" id="fStaff"><input type="hidden" name="eid"><label>ชื่อเล่น / ชื่อ<input name="name" required maxlength="40"></label><label>PIN 4 หลัก<input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="เว้นว่าง = ใช้ PIN เดิม"></label><label>เวลาเข้ากะ<input type="time" name="shift" value="09:00"></label><label class="ck"><input type="checkbox" name="active" checked> ยังทำงานอยู่</label><label style="grid-column:1/-1">หยุดประจำทุกสัปดาห์<span class="days">${WD.map((d,i)=>`<label><input type="checkbox" name="od" value="${i}"> ${d}</label>`).join('')}</span></label><button class="pri" id="sBtn">เพิ่มพนักงาน</button></form>
     <h3>รายชื่อ (${all.length})</h3>
-    <div class="rows">${all.map(s=>`<div class="row"><span class="who">${esc(s.name)}${s.active?'':' <span class="tag">ลาออกแล้ว</span>'}</span><span class="t">กะ <b class="num">${esc(s.shift||'—')}</b> · PIN ${s.hasPin?'ตั้งแล้ว':'<b style="color:var(--red)">ยังไม่ตั้ง</b>'}</span><button data-edit="${esc(s.id)}">แก้ไข</button><button data-card="${esc(s.id)}">บัตร QR</button></div>`).join('')||'<div class="empty">ยังไม่มีพนักงาน เพิ่มคนแรกจากฟอร์มด้านบน</div>'}</div>`;
+    <div class="rows">${all.map(s=>`<div class="row"><span class="who">${esc(s.name)}${s.active?'':' <span class="tag">ลาออกแล้ว</span>'}</span><span class="t">กะ <b class="num">${esc(s.shift||'—')}</b> · หยุด ${s.offdays.length?s.offdays.map(i=>WD[i]).join(' '):'—'} · PIN ${s.hasPin?'ตั้งแล้ว':'<b style="color:var(--red)">ยังไม่ตั้ง</b>'}</span><button data-edit="${esc(s.id)}">แก้ไข</button><button data-card="${esc(s.id)}">บัตร QR</button><button data-face="${esc(s.id)}">ใบหน้า (${s.faces})</button></div>`).join('')||'<div class="empty">ยังไม่มีพนักงาน เพิ่มคนแรกจากฟอร์มด้านบน</div>'}</div>`;
+  }
+  if(tab==='offs'){
+    ad.innerHTML=`<h2>วันหยุดพนักงาน</h2>
+    <div class="bar"><input type="month" id="oMonth" value="${esc(offs.month)}" style="min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);padding:0 10px"><button data-act="oload">ดูเดือนนี้</button></div>
+    <div class="legend"><span><i style="background:var(--pale)"></i>ทำงาน</span><span><i style="background:var(--line)"></i>หยุด</span><span><i style="background:var(--line);opacity:.6"></i>หยุดประจำสัปดาห์</span><span><i style="background:#f4b400"></i>ลา</span><span><i style="background:var(--ink)"></i>ร้านปิด</span></div>
+    <div class="msg" id="amsg"></div><div id="oOut"><p class="note">กำลังโหลด…</p></div>
+    <p class="note">แตะช่องเพื่อเปลี่ยน: ทำงาน → หยุด → ลา → ทำงาน · แถว “ทั้งร้าน” ใช้ตั้งวันร้านปิด (ทุกคนหยุด) · ตั้งวันหยุดประจำสัปดาห์ได้ที่แท็บพนักงาน · วันหยุดและวันลาไม่นับเป็นขาดงาน</p>`;
+    loadOffs();
+  }
+  if(tab==='bonus'){
+    const b=S.settings.bonus||{base:100,late:5,absent:20,leave:0,extra:0};
+    ad.innerHTML=`<h2>สรุปคะแนนเพื่อแจกโบนัส</h2>
+    <div class="bar"><select id="bRange" style="min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);padding:0 10px">${[['m0','เดือนนี้'],['m1','เดือนที่แล้ว'],['m3','3 เดือนล่าสุด'],['m6','6 เดือนล่าสุด'],['y0','ปีนี้'],['c','กำหนดเอง']].map(([k,v])=>`<option value="${k}"${bon.range===k?' selected':''}>${v}</option>`).join('')}</select>
+    <input type="date" id="bFrom" value="${esc(bon.from)}" style="min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);padding:0 10px"><input type="date" id="bTo" value="${esc(bon.to)}" style="min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);padding:0 10px"><button class="pri" data-act="bload">คำนวณ</button><button data-act="bcsv">คัดลอกเป็น CSV</button></div>
+    <div class="msg" id="amsg"></div><div id="bOut"><p class="note">กำลังคำนวณ…</p></div>
+    <h3>เกณฑ์คะแนน</h3>
+    <form class="f" id="fBonusW"><label>คะแนนเริ่มต้น<input type="number" step="0.5" name="base" value="${b.base}"></label><label>หักต่อการมาสาย 1 ครั้ง<input type="number" step="0.5" name="late" value="${b.late}"></label><label>หักต่อการขาด 1 วัน<input type="number" step="0.5" name="absent" value="${b.absent}"></label><label>หักต่อการลา 1 วัน<input type="number" step="0.5" name="leave" value="${b.leave}"></label><label>บวกต่อการมาในวันหยุด<input type="number" step="0.5" name="extra" value="${b.extra}"></label><button>บันทึกเกณฑ์</button></form>
+    <p class="note">ขาดงาน = วันที่ต้องทำงานแต่ไม่ได้ลงเวลาเข้า (ไม่นับวันหยุด วันลา วันร้านปิด และวันก่อนเริ่มงาน) · ป้าย “ไม่สาย” และ “ไม่ขาด” คือทำได้ครบทั้งช่วงที่เลือก · ถ้าพนักงานลืมลงเวลา เพิ่มย้อนหลังได้ที่แท็บรายงานรายเดือน</p>`;
+    loadBonus();
   }
   if(tab==='line'){ad.innerHTML='<h2>ส่งรูปเข้า LINE</h2><div class="msg" id="amsg"></div><div id="lineOut"><p class="note">กำลังโหลด…</p></div>';loadLine()}
   if(tab==='settings'){
     const st=S.settings;
     ad.innerHTML=`<h2>ตั้งค่า</h2><div class="msg" id="amsg"></div>
-    <form class="f" id="fSet"><label>อนุโลมมาสาย (นาที)<input type="number" name="grace" min="0" max="120" value="${+st.grace||0}"></label><label class="ck"><input type="checkbox" name="requirePhoto" ${st.requirePhoto?'checked':''}> บังคับถ่ายรูปทุกครั้ง</label><label class="ck"><input type="checkbox" name="qrPin" ${st.qrPin?'checked':''}> สแกน QR แล้วต้องใส่ PIN ด้วย</label><button class="pri">บันทึกการตั้งค่า</button></form>
+    <form class="f" id="fSet"><label>อนุโลมมาสาย (นาที)<input type="number" name="grace" min="0" max="120" value="${+st.grace||0}"></label><label class="ck"><input type="checkbox" name="requirePhoto" ${st.requirePhoto?'checked':''}> บังคับถ่ายรูปทุกครั้ง</label><label class="ck"><input type="checkbox" name="qrPin" ${st.qrPin?'checked':''}> สแกน QR แล้วต้องใส่ PIN ด้วย</label><label>เทียบใบหน้า<select name="faceMode">${[['off','ปิด'],['flag','ลงเวลาได้ แต่แจ้งถ้าหน้าไม่ตรง'],['block','ไม่ให้ลงเวลาถ้าหน้าไม่ตรง']].map(([k,v])=>`<option value="${k}"${st.faceMode===k?' selected':''}>${v}</option>`).join('')}</select></label><label>ความเข้มงวด<select name="faceLevel">${[['loose','หลวม (ผ่านง่าย)'],['normal','ปกติ'],['strict','เข้มงวด']].map(([k,v])=>`<option value="${k}"${st.faceLevel===k?' selected':''}>${v}</option>`).join('')}</select></label><button class="pri">บันทึกการตั้งค่า</button></form>
+    <p class="note">เทียบใบหน้าใช้กับพนักงานที่ลงทะเบียนใบหน้าแล้ว (แท็บพนักงาน → ใบหน้า) และต้องเปิด “บังคับถ่ายรูป” ไว้ ข้อมูลใบหน้าเป็นข้อมูลอ่อนไหวตาม PDPA ควรขอความยินยอมจากพนักงานเป็นลายลักษณ์อักษรก่อน</p>
     <h3>เครื่องลงเวลา</h3>
     <div class="panel"><div>${tok.dev?'เครื่องนี้ตั้งเป็นเครื่องลงเวลาแล้ว':'เครื่องนี้ยังไม่ได้ตั้งเป็นเครื่องลงเวลา ถ้าเป็นแท็บเล็ตที่ตั้งให้พนักงานลงเวลา กดปุ่มนี้'}</div>${tok.dev?'':'<div><button class="pri" data-act="pair">ตั้งเครื่องนี้เป็นเครื่องลงเวลา</button></div>'}<div id="devOut" class="rows"></div></div>
     <h3>เปลี่ยนรหัสผ่านผู้ดูแล</h3>
@@ -392,10 +471,106 @@ async function loadLine(){
       ${L.linked?`<div class="bar" style="margin:0"><button data-act="ltest">ส่งข้อความทดสอบ</button><button data-act="lunlink">เลิกเชื่อม</button></div>`:''}</div>`;
     }
     h+=`<h3>ส่งรูปเมื่อไหร่</h3><form class="f" id="fLine"><label>ส่งเข้า LINE<select name="mode">${Object.entries(MODES).map(([k,v])=>`<option value="${k}"${L.mode===k?' selected':''}>${v}</option>`).join('')}</select></label><button class="pri">บันทึก</button></form>
-    <p class="note">LINE แบบฟรีส่งได้ 300 ข้อความต่อเดือน ส่งเข้ากลุ่มนับตามจำนวนคนในกลุ่ม ถ้าพนักงานเยอะ เลือก “เฉพาะตอนเข้างาน” หรือ “เฉพาะคนที่มาสาย” เพื่อประหยัด</p>`;
+    <p class="note">LINE แบบฟรีส่งได้ 300 ข้อความต่อเดือน ส่งเข้ากลุ่มนับตามจำนวนคนในกลุ่ม ถ้าพนักงานเยอะ เลือก “เฉพาะตอนเข้างาน” หรือ “เฉพาะคนที่มาสาย” เพื่อประหยัด</p>
+    <h3>สรุปใครมา ใครยังไม่มา</h3>
+    <form class="f" id="fSum">${[0,1,2,3].map(i=>`<label>รอบที่ ${i+1}<input type="time" value="${esc(L.summaryTimes[i]||'')}"></label>`).join('')}<button class="pri">บันทึกเวลาส่งสรุป</button></form>
+    <p class="note">ส่งสรุปเข้า LINE ทุกวันตามเวลาที่ตั้ง (เว้นว่างทุกช่อง = ไม่ส่ง) แยกเป็น ยังไม่มา · มาแล้ว · ยังไม่ถึงเวลากะ · หยุด/ลา ${L.summaryNext?`· รอบถัดไป <b class="num">${hm(L.summaryNext)}</b> น.`:''} วันที่ตั้งเป็น “ร้านปิด” ในแท็บวันหยุดจะไม่ส่ง</p>
+    <div class="bar">${L.linked?'<button data-act="sumsend">ส่งสรุปตอนนี้</button>':''}<button data-act="sumview">ดูตัวอย่างข้อความ</button></div><div id="sumOut"></div>`;
     out.innerHTML=h;
   }catch(e){out.innerHTML=`<p class="err">${esc(e.message)}</p>`}
 }
+
+/* ---------- วันหยุด ---------- */
+async function loadOffs(){
+  const out=$('#oOut');
+  try{const r=await api('/api/admin/offs?month='+encodeURIComponent(offs.month));offs.list=new Map(r.offs.map(o=>[o.sid+'|'+o.day,o.kind]));if(tab==='offs')drawOffs()}
+  catch(e){if(out)out.innerHTML=`<p class="err">${esc(e.message)}</p>`}
+}
+function wdOf(day){const[y,m,d]=day.split('-').map(Number);return new Date(Date.UTC(y,m-1,d)).getUTCDay()}
+function offDefault(s,day){return s.offdays.includes(wdOf(day))?'off':'work'}
+function offKind(s,day){if(offs.list.get('*|'+day)==='off')return 'closed';return offs.list.get(s.id+'|'+day)||offDefault(s,day)}
+function drawOffs(){
+  const out=$('#oOut');if(!out||!offs.list)return;
+  const[y,m]=offs.month.split('-').map(Number);const n=new Date(Date.UTC(y,m,0)).getUTCDate();
+  const days=[...Array(n)].map((_,i)=>offs.month+'-'+pad(i+1));const today=dkey(Date.now());
+  const head=`<tr><th class="nm"></th>${days.map(d=>{const w=wdOf(d);return `<th class="${w===0||w===6?'we':''}">${WD[w]}<br>${+d.slice(8)}</th>`}).join('')}</tr>`;
+  const shop=`<tr><td class="nm">ทั้งร้าน</td>${days.map(d=>{const c=offs.list.get('*|'+d)==='off';return `<td class="${d===today?'today':''}"><button class="${c?'closed':''}" data-off="*|${d}" aria-label="ร้าน ${d}">${c?'ปิด':''}</button></td>`}).join('')}</tr>`;
+  const rows=active().map(s=>`<tr><td class="nm">${esc(s.name)}</td>${days.map(d=>{const k=offKind(s,d);const ex=offs.list.has(s.id+'|'+d);const cls=k==='closed'?'closed':k==='leave'?'leave':k==='off'?(ex?'off':'wk'):(ex?'work':'');return `<td class="${d===today?'today':''}"><button class="${cls}" data-off="${esc(s.id)}|${d}" aria-label="${esc(s.name)} ${d}">${k==='off'?'ห':k==='leave'?'ล':k==='closed'?'–':''}</button></td>`}).join('')}</tr>`).join('');
+  out.innerHTML=`<div class="scroll"><table class="cal"><thead>${head}</thead><tbody>${shop}${rows}</tbody></table></div>`;
+}
+async function toggleOff(key){
+  const i=key.indexOf('|');const sid=key.slice(0,i),day=key.slice(i+1);let kind;
+  if(sid==='*')kind=offs.list.get(key)==='off'?'':'off';
+  else{
+    const s=S.staff.find(x=>x.id===sid);if(!s)return;
+    if(offs.list.get('*|'+day)==='off')return setMsg('วันนี้ตั้งเป็นร้านปิด แตะแถว “ทั้งร้าน” เพื่อยกเลิกก่อน');
+    const cur=offs.list.get(key)||offDefault(s,day);const next={work:'off',off:'leave',leave:'work'}[cur];
+    kind=next===offDefault(s,day)?'':next;
+  }
+  const prev=offs.list.get(key);
+  if(kind)offs.list.set(key,kind);else offs.list.delete(key);drawOffs();
+  try{await api('/api/admin/off',{sid,day,kind});setMsg('');if(day===dkey(Date.now()))refresh()}
+  catch(e){if(prev)offs.list.set(key,prev);else offs.list.delete(key);drawOffs();setMsg(e.message)}
+}
+
+/* ---------- โบนัส ---------- */
+function bonRange(){
+  const t=dkey(Date.now());const[y,m]=t.split('-').map(Number);const ms=(yy,mm)=>{while(mm<1){mm+=12;yy--}return yy+'-'+pad(mm)};
+  const end=(k)=>{const[a,b]=k.split('-').map(Number);return k+'-'+pad(new Date(Date.UTC(a,b,0)).getUTCDate())};
+  if(bon.range==='m0'){bon.from=ms(y,m)+'-01';bon.to=t}
+  if(bon.range==='m1'){bon.from=ms(y,m-1)+'-01';bon.to=end(ms(y,m-1))}
+  if(bon.range==='m3'){bon.from=ms(y,m-2)+'-01';bon.to=t}
+  if(bon.range==='m6'){bon.from=ms(y,m-5)+'-01';bon.to=t}
+  if(bon.range==='y0'){bon.from=y+'-01-01';bon.to=t}
+}
+async function loadBonus(){
+  const out=$('#bOut');if(bon.range!=='c'||!bon.from)bonRange();
+  if($('#bFrom')){$('#bFrom').value=bon.from;$('#bTo').value=bon.to}
+  try{const r=await api('/api/admin/bonus?from='+bon.from+'&to='+bon.to);bon.rows=r.rows;if(tab==='bonus')drawBonus()}
+  catch(e){if(out)out.innerHTML=`<p class="err">${esc(e.message)}</p>`}
+}
+function drawBonus(){
+  const out=$('#bOut');if(!out||!bon.rows)return;const R=bon.rows;
+  const nl=R.filter(r=>r.noLate&&r.active).length,na=R.filter(r=>r.noAbsent&&r.active).length,both=R.filter(r=>r.noLate&&r.noAbsent&&r.active).length;
+  out.innerHTML=`<div class="kp"><div><b>${both}</b><span>ไม่สายและไม่ขาดเลย</span></div><div><b>${nl}</b><span>ไม่สายทั้งช่วง</span></div><div><b>${na}</b><span>ไม่ขาดงานทั้งช่วง</span></div></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>อันดับ</th><th>ชื่อ</th><th>คะแนน</th><th>มาทำงาน</th><th>ขาด</th><th>ลา</th><th>สาย</th><th>มาวันหยุด</th><th>ชั่วโมงรวม</th></tr></thead><tbody>${R.map((r,i)=>{
+    const det=bon.open===r.sid?`<tr class="det"><td colspan="9">${r.absentDays.length?`<div><b>วันที่ขาด:</b> ${r.absentDays.map(thDate).join(', ')}</div>`:''}${r.leaveDays.length?`<div><b>วันที่ลา:</b> ${r.leaveDays.map(thDate).join(', ')}</div>`:''}${r.extraDays.length?`<div><b>มาในวันหยุด:</b> ${r.extraDays.map(thDate).join(', ')}</div>`:''}${r.faceBad?`<div style="color:var(--red)"><b>ใบหน้าไม่ตรง ${r.faceBad} ครั้ง</b> ตรวจรูปในแท็บรายงาน</div>`:''}${!r.absentDays.length&&!r.leaveDays.length&&!r.extraDays.length&&!r.faceBad?'มาครบทุกวันที่ต้องทำงาน':''}</td></tr>`:'';
+    return `<tr class="click" data-bopen="${esc(r.sid)}"><td class="rank">${i+1}</td><td><b>${esc(r.name)}</b>${r.active?'':' <span class="tag">ลาออกแล้ว</span>'}<br>${r.noLate?'<span class="badge">ไม่สาย</span>':''}${r.noAbsent?'<span class="badge">ไม่ขาด</span>':''}${r.faceBad?'<span class="tag warn">หน้าไม่ตรง '+r.faceBad+'</span>':''}</td><td class="score">${r.score}</td><td class="n">${r.present}/${r.scheduled} วัน</td><td class="n" style="${r.absent?'color:var(--red)':''}">${r.absent}</td><td class="n">${r.leave}</td><td class="n" style="${r.lateN?'color:var(--red)':''}">${r.lateN} ครั้ง · ${r.lateM} น.</td><td class="n">${r.extra}</td><td class="n">${dur(r.mins)}</td></tr>${det}`}).join('')||'<tr><td colspan="9">ยังไม่มีข้อมูลในช่วงนี้</td></tr>'}</tbody></table></div>
+  <p class="note">${thDate(bon.from)} – ${thDate(bon.to)} · แตะชื่อเพื่อดูวันที่ขาด ลา และมาวันหยุด · คะแนน = เริ่มต้น − สาย × ${S.settings.bonus?.late} − ขาด × ${S.settings.bonus?.absent} − ลา × ${S.settings.bonus?.leave} + มาวันหยุด × ${S.settings.bonus?.extra}</p>`;
+}
+function bonusCsv(){
+  const L=[['อันดับ','ชื่อ','คะแนน','ต้องทำงาน(วัน)','มาทำงาน(วัน)','ขาด','ลา','มาสาย(ครั้ง)','สายรวม(นาที)','มาวันหยุด','ชั่วโมงรวม','ไม่สาย','ไม่ขาด']];
+  (bon.rows||[]).forEach((r,i)=>L.push([i+1,r.name,r.score,r.scheduled,r.present,r.absent,r.leave,r.lateN,r.lateM,r.extra,(r.mins/60).toFixed(2),r.noLate?'ใช่':'',r.noAbsent?'ใช่':'']));
+  return L.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
+}
+
+/* ---------- ลงทะเบียนใบหน้า ---------- */
+async function faceOv(sid){
+  const s=S.staff.find(x=>x.id===sid);if(!s)return;faceFor={sid,done:new Set()};
+  openOv(`<h2>ใบหน้า · ${esc(s.name)}</h2><p class="sub">ลงทะเบียนแล้ว <b id="fN">${s.faces}</b> รูป · แนะนำ 3 รูปขึ้นไป หน้าตรง แสงพอ</p>
+  <div class="big2" style="margin-top:0"><button class="pri" data-act="fshot">ถ่ายรูป / เลือกรูป</button></div>
+  <h3 style="margin:16px 0 0;font-size:16px">หรือแตะรูปลงเวลาเดิมของ ${esc(s.name)}</h3><div class="faces" id="fPics"><p class="note">กำลังโหลด…</p></div>
+  <div class="err" id="perr"></div><div class="msg" id="fmsg"></div>
+  <p class="note" style="text-align:left">ขอความยินยอมจากพนักงานก่อนลงทะเบียน ระบบเก็บเฉพาะตัวเลขลายใบหน้า ไม่ได้เก็บรูปเพิ่ม และลบได้ทุกเมื่อ</p>
+  <div class="bar" style="justify-content:center">${s.faces?'<button data-act="fclear">ลบข้อมูลใบหน้าทั้งหมด</button>':''}<button data-act="fdone">เสร็จ</button></div>`);
+  loadFace().catch(e=>{const p=$('#perr');if(p)p.textContent=e.message});
+  try{const r=await api('/api/admin/staff-photos?sid='+encodeURIComponent(sid));const el=$('#fPics');if(el)el.innerHTML=r.photos.map(p=>`<img src="${photoUrl(p.photo)}" data-fpic="${esc(p.photo)}" alt="${p.type==='in'?'เข้า':'ออก'} ${hm(p.ts)}" title="${thDate(dkey(p.ts))} ${hm(p.ts)}">`).join('')||'<p class="note">ยังไม่มีรูปลงเวลา</p>'}
+  catch(e){const el=$('#fPics');if(el)el.innerHTML=`<p class="err">${esc(e.message)}</p>`}
+}
+async function enrollFrom(src,label,el){
+  if(!faceFor)return;const p=$('#perr'),m=$('#fmsg');if(p)p.textContent='';if(m)m.textContent='กำลังอ่านใบหน้า…';
+  try{
+    const d=await faceDesc(src);
+    if(!d){if(m)m.textContent='';if(p)p.textContent='ไม่พบใบหน้าในรูปนี้ ลองรูปที่เห็นหน้าชัดกว่านี้';return}
+    const r=await api('/api/admin/face',{sid:faceFor.sid,d,src:label});
+    if(el)el.classList.add('done');const n=$('#fN');if(n)n.textContent=r.faces;if(m)m.textContent='ลงทะเบียนแล้ว '+r.faces+' รูป';
+    const s=S.staff.find(x=>x.id===faceFor.sid);if(s)s.faces=r.faces;
+  }catch(e){if(m)m.textContent='';if(p)p.textContent=e.message}
+}
+$('#faceIn').addEventListener('change',async ev=>{
+  const f=ev.target.files[0];ev.target.value='';if(!f)return;
+  try{await enrollFrom(toCanvas(await loadImg(f),720),'photo')}catch(e){const p=$('#perr');if(p)p.textContent='เปิดรูปไม่ได้'}
+});
 
 async function loadReport(){
   const out=$('#rOut');
@@ -419,7 +594,7 @@ function summarize(){
 function drawReport(){
   const out=$('#rOut');if(!out)return;const rows=summarize();
   out.innerHTML=`<div class="scroll"><table class="stack"><thead><tr><th>ชื่อ</th><th>วันทำงาน</th><th>ชั่วโมงรวม</th><th>มาสาย</th><th>สายรวม</th></tr></thead><tbody>${rows.map(p=>{
-    const det=rep.open===p.id?`<tr class="det"><td colspan="5">${p.days.sort((a,b)=>a.date<b.date?-1:1).map(d=>`<div style="margin:6px 0"><b>${thDate(d.date)}</b> · <span class="num">${dur(d.mins)}</span>${d.miss?' <span class="tag late">เวลาไม่ครบ</span>':''}<br>${d.es.map(e=>`<span class="chip">${e.type==='in'?'เข้า':'ออก'} <b class="num">${hm(e.ts)}</b>${e.late>0?` <span style="color:var(--red)">สาย ${e.late}</span>`:''}${e.src==='manual'?' (แก้มือ)':''}${e.photo?` <img class="th" style="width:28px;height:28px" src="${photoUrl(e.photo)}" data-big="${photoUrl(e.photo)}" data-cap="${esc(p.name+' · '+hm(e.ts))}" alt="">`:''}<button data-del="${esc(e.id)}" aria-label="ลบ">ลบ</button></span>`).join('')}</div>`).join('')||'ไม่มีข้อมูล'}</td></tr>`:'';
+    const det=rep.open===p.id?`<tr class="det"><td colspan="5">${p.days.sort((a,b)=>a.date<b.date?-1:1).map(d=>`<div style="margin:6px 0"><b>${thDate(d.date)}</b> · <span class="num">${dur(d.mins)}</span>${d.miss?' <span class="tag late">เวลาไม่ครบ</span>':''}<br>${d.es.map(e=>`<span class="chip">${e.type==='in'?'เข้า':'ออก'} <b class="num">${hm(e.ts)}</b>${e.late>0?` <span style="color:var(--red)">สาย ${e.late}</span>`:''}${e.src==='manual'?' (แก้มือ)':''}${FACE_TAG[e.face]||''}${e.photo?` <img class="th" style="width:28px;height:28px" src="${photoUrl(e.photo)}" data-big="${photoUrl(e.photo)}" data-cap="${esc(p.name+' · '+hm(e.ts))}" alt="">`:''}<button data-del="${esc(e.id)}" aria-label="ลบ">ลบ</button></span>`).join('')}</div>`).join('')||'ไม่มีข้อมูล'}</td></tr>`:'';
     return `<tr class="click" data-open="${esc(p.id)}"><td><b>${esc(p.name)}</b></td><td class="n">${p.days.length} วัน</td><td class="n">${dur(p.mins)}</td><td class="n" style="${p.lateN?'color:var(--red)':''}">${p.lateN} ครั้ง</td><td class="n">${p.lateM} นาที</td></tr>${det}`}).join('')}</tbody></table></div>
   <p class="note">แตะชื่อเพื่อดูรายวันและแก้ไข · “เวลาไม่ครบ” คือมีเข้าแต่ไม่มีออก (หรือกลับกัน) ซึ่งไม่นับชั่วโมงของคู่นั้น</p>`;
 }
@@ -432,7 +607,7 @@ function arm(t,label){if(t.classList.contains('arm'))return true;t.classList.add
 
 /* ---------- events ---------- */
 document.addEventListener('click',async ev=>{
-  const t=ev.target.closest('button,[data-big],tr[data-open]');if(!t)return;
+  const t=ev.target.closest('button,[data-big],tr[data-open],tr[data-bopen],[data-fpic]');if(!t)return;
   if(t.dataset.pw)return;
   if(t.dataset.k!==undefined&&flow){
     const k=t.dataset.k;
@@ -443,9 +618,9 @@ document.addEventListener('click',async ev=>{
   if(t.dataset.sid){const s=S.staff.find(x=>x.id===t.dataset.sid);if(s)startStaff(s,'pin');return}
   if(t.dataset.type&&flow){flow.type=t.dataset.type;return S.settings.requirePhoto?stepPhoto():doSave()}
   if(t.dataset.big){openOv(`<img class="bigimg" src="${esc(t.dataset.big)}" alt=""><p class="sub">${esc(t.dataset.cap)}</p><button data-act="close">ปิด</button>`);return}
-  if(t.dataset.tab){tab=t.dataset.tab;if(tab==='report')rep.list=null;renderAdmin();return}
+  if(t.dataset.tab){tab=t.dataset.tab;if(tab==='report')rep.list=null;if(tab==='offs')offs.list=null;if(tab==='bonus')bon.rows=null;renderAdmin();return}
   if(t.dataset.open){rep.open=rep.open===t.dataset.open?null:t.dataset.open;drawReport();return}
-  if(t.dataset.edit){const s=S.staff.find(x=>x.id===t.dataset.edit);const f=$('#fStaff');if(!s||!f)return;f.elements.eid.value=s.id;f.elements.name.value=s.name;f.elements.pin.value='';f.elements.shift.value=s.shift||'';f.elements.active.checked=s.active;$('#sBtn').textContent='บันทึกการแก้ไข';f.scrollIntoView({behavior:'smooth',block:'center'});f.elements.name.focus();return}
+  if(t.dataset.edit){const s=S.staff.find(x=>x.id===t.dataset.edit);const f=$('#fStaff');if(!s||!f)return;f.elements.eid.value=s.id;f.elements.name.value=s.name;f.elements.pin.value='';f.elements.shift.value=s.shift||'';f.elements.active.checked=s.active;f.querySelectorAll('[name=od]').forEach(c=>c.checked=s.offdays.includes(+c.value));$('#sBtn').textContent='บันทึกการแก้ไข';f.scrollIntoView({behavior:'smooth',block:'center'});f.elements.name.focus();return}
   if(t.dataset.card){const s=S.staff.find(x=>x.id===t.dataset.card);if(!s)return;openOv(`<h2>${esc(s.name)}</h2><p class="sub">บัตรลงเวลา · แคปหน้าจอแล้วพิมพ์ติดบัตรพนักงาน</p><div id="qr"></div><button data-act="close">ปิด</button>`);if(typeof QRCode==='function')new QRCode($('#qr'),{text:'CLK:'+s.id,width:240,height:240});else $('#qr').textContent='โหลดตัวสร้าง QR ไม่ได้';return}
   if(t.dataset.del){
     if(!arm(t,'ยืนยันลบ'))return;
@@ -455,7 +630,19 @@ document.addEventListener('click',async ev=>{
     if(!arm(t,'ยืนยัน'))return;
     try{await api('/api/admin/device-revoke',{id:t.dataset.revoke});loadDevices()}catch(e){setMsg(e.message)}return;
   }
+  if(t.dataset.off){toggleOff(t.dataset.off);return}
+  if(t.dataset.bopen){bon.open=bon.open===t.dataset.bopen?null:t.dataset.bopen;drawBonus();return}
+  if(t.dataset.face){faceOv(t.dataset.face);return}
+  if(t.dataset.fpic){if(t.classList.contains('done'))return;const img=new Image();img.onload=()=>enrollFrom(img,'punch',t);img.onerror=()=>{const p=$('#perr');if(p)p.textContent='เปิดรูปไม่ได้'};img.src=photoUrl(t.dataset.fpic);return}
   const a=t.dataset.act;
+  if(a==='fshot')$('#faceIn').click();
+  if(a==='fdone'){faceFor=null;closeOv();await refresh();if(tab==='staff')renderAdmin()}
+  if(a==='fclear'){if(!arm(t,'ยืนยันลบ'))return;try{await api('/api/admin/face-clear',{sid:faceFor.sid});faceFor=null;closeOv();await refresh();renderAdmin();setMsg('ลบข้อมูลใบหน้าแล้ว')}catch(e){const p=$('#perr');if(p)p.textContent=e.message}}
+  if(a==='oload'){offs.month=$('#oMonth').value||offs.month;offs.list=null;$('#oOut').innerHTML='<p class="note">กำลังโหลด…</p>';loadOffs()}
+  if(a==='bload'){const r=$('#bRange').value;bon.range=r;if(r==='c'){bon.from=$('#bFrom').value;bon.to=$('#bTo').value}else bon.from='';bon.open=null;$('#bOut').innerHTML='<p class="note">กำลังคำนวณ…</p>';loadBonus()}
+  if(a==='bcsv'){try{await navigator.clipboard.writeText(bonusCsv());setMsg('คัดลอกแล้ว วางใน Excel หรือ Google Sheets ได้เลย')}catch(e){setMsg('คัดลอกไม่ได้ในเบราว์เซอร์นี้')}}
+  if(a==='sumview'){const o=$('#sumOut');try{const r=await api('/api/admin/summary');sumText=r.text;if(o)o.innerHTML=`<pre class="sum">${esc(r.text)}</pre>`}catch(e){setMsg(e.message)}}
+  if(a==='sumsend'){try{await api('/api/admin/summary-send',{});setMsg('ส่งสรุปเข้า LINE แล้ว')}catch(e){setMsg(e.message)}}
   if(a==='close'){clearInterval(scanPoll);closeOv()}
   if(a==='scan')scanCard();
   if(a==='snap')$('#camIn').click();
@@ -477,14 +664,17 @@ document.addEventListener('submit',async ev=>{
   try{
     if(fid==='fStaff'){
       const name=f.elements.name.value.trim(),pin=f.elements.pin.value.trim();if(!name)return;
-      await api('/api/admin/staff',{id:f.elements.eid.value||null,name,pin,shift:f.elements.shift.value,active:f.elements.active.checked});
+      await api('/api/admin/staff',{id:f.elements.eid.value||null,name,pin,shift:f.elements.shift.value,active:f.elements.active.checked,offdays:[...f.querySelectorAll('[name=od]:checked')].map(c=>+c.value)});
       const was=f.elements.eid.value;f.reset();f.elements.eid.value='';await refresh();renderAdmin();setMsg((was?'แก้ไข ':'เพิ่ม ')+name+' แล้ว');
     }
     if(fid==='fSet'){
-      await api('/api/admin/settings',{grace:+f.elements.grace.value||0,requirePhoto:f.elements.requirePhoto.checked,qrPin:f.elements.qrPin.checked});
+      await api('/api/admin/settings',{grace:+f.elements.grace.value||0,requirePhoto:f.elements.requirePhoto.checked,qrPin:f.elements.qrPin.checked,faceMode:f.elements.faceMode.value,faceLevel:f.elements.faceLevel.value});
+      if(f.elements.faceMode.value!=='off')loadFace().catch(()=>{});
       await refresh();setMsg('บันทึกการตั้งค่าแล้ว');
     }
-    if(fid==='fLine'){await api('/api/admin/settings',{...S.settings,lineMode:f.elements.mode.value});setMsg('บันทึกแล้ว')}
+    if(fid==='fLine'){await api('/api/admin/settings',{lineMode:f.elements.mode.value});setMsg('บันทึกแล้ว')}
+    if(fid==='fSum'){const times=[...f.querySelectorAll('input[type=time]')].map(i=>i.value).filter(Boolean);await api('/api/admin/settings',{summaryTimes:times});await refresh();loadLine();setMsg(times.length?'บันทึกเวลาสรุปแล้ว':'ปิดการส่งสรุปแล้ว')}
+    if(fid==='fBonusW'){const b={};for(const k of ['base','late','absent','leave','extra'])b[k]=+f.elements[k].value||0;await api('/api/admin/settings',{bonus:b});await refresh();loadBonus();setMsg('บันทึกเกณฑ์คะแนนแล้ว')}
     if(fid==='fAdm'){const r=await api('/api/admin/password',{password:f.elements.p.value});setTok('adm',r.token);f.reset();setMsg('เปลี่ยนรหัสผ่านแล้ว')}
     if(fid==='fMan'){
       await api('/api/admin/manual',{sid:f.elements.sid.value,date:f.elements.date.value,time:f.elements.time.value,type:f.elements.type.value});
@@ -495,11 +685,12 @@ document.addEventListener('submit',async ev=>{
   }catch(e){setMsg('บันทึกไม่สำเร็จ: '+e.message)}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!ov.hidden)closeOv();if(!ov.hidden&&flow?.onPin&&/^\d$/.test(e.key)&&$('#dots')){flow.pin+=e.key;drawDots();if(flow.pin.length===4)flow.onPin(flow.pin)}});
+document.addEventListener('change',e=>{if(e.target.id==='bFrom'||e.target.id==='bTo'){const r=$('#bRange');if(r)r.value='c'}});
 addEventListener('hashchange',()=>{if(location.hash==='#admin')gate();else if(!$('#admin').hidden)showKiosk()});
 
 /* ---------- boot ---------- */
 tick();setInterval(tick,1000);
-refresh().then(()=>{if(location.hash==='#admin')gate()});
+refresh().then(()=>{if(location.hash==='#admin')gate();if(ready&&S.settings.faceMode&&S.settings.faceMode!=='off'&&S.staff.some(s=>s.faces))loadFace().catch(()=>{})});
 setInterval(()=>{if(ov.hidden&&document.visibilityState==='visible')refresh()},20000);
 }
 </script>
