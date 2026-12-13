@@ -189,6 +189,7 @@ pre.sum{white-space:pre-wrap;background:var(--pale);padding:14px;border-radius:1
 <input type="file" id="camIn" accept="image/*" capture="user" hidden>
 <input type="file" id="qrIn" accept="image/*" capture="environment" hidden>
 <input type="file" id="faceIn" accept="image/*" capture="user" hidden>
+<input type="file" id="facePick" accept="image/*" multiple hidden>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
@@ -663,7 +664,7 @@ function bonusCsv(){
 async function faceOv(sid){
   const s=S.staff.find(x=>x.id===sid);if(!s)return;faceFor={sid,done:new Set()};
   openOv(`<h2>ใบหน้า · ${esc(s.name)}</h2><p class="sub">ลงทะเบียนแล้ว <b id="fN">${s.faces}</b> รูป · แนะนำ 3 รูปขึ้นไป หน้าตรง แสงพอ</p>
-  <div class="big2" style="margin-top:0"><button class="pri" data-act="fshot">ถ่ายรูป / เลือกรูป</button></div>
+  <div class="big2" style="margin-top:0"><button class="pri" data-act="fshot">ถ่ายรูปด้วยกล้อง</button><button data-act="fpick">เลือกรูปจากเครื่อง (เลือกได้หลายรูป)</button></div>
   <h3 style="margin:16px 0 0;font-size:16px">หรือแตะรูปลงเวลาเดิมของ ${esc(s.name)}</h3><div class="faces" id="fPics"><p class="note">กำลังโหลด…</p></div>
   <div class="err" id="perr"></div><div class="msg" id="fmsg"></div>
   <p class="note" style="text-align:left">ขอความยินยอมจากพนักงานก่อนลงทะเบียน ระบบเก็บเฉพาะตัวเลขลายใบหน้า ไม่ได้เก็บรูปเพิ่ม และลบได้ทุกเมื่อ</p>
@@ -682,6 +683,13 @@ async function enrollFrom(src,label,el){
     const s=S.staff.find(x=>x.id===faceFor.sid);if(s)s.faces=r.faces;
   }catch(e){if(m)m.textContent='';if(p)p.textContent=e.message}
 }
+$('#facePick').addEventListener('change',async ev=>{
+  const fs=[...ev.target.files].slice(0,8);ev.target.value='';
+  for(const f of fs){
+    if(!faceFor)return;
+    try{await enrollFrom(toCanvas(await loadImg(f),1600),'photo')}catch(e){const p=$('#perr');if(p)p.textContent='เปิดรูปไม่ได้: '+f.name}
+  }
+});
 $('#faceIn').addEventListener('change',async ev=>{
   const f=ev.target.files[0];ev.target.value='';if(!f)return;
   try{await enrollFrom(toCanvas(await loadImg(f),1600),'photo')}catch(e){const p=$('#perr');if(p)p.textContent='เปิดรูปไม่ได้'}
@@ -751,6 +759,7 @@ document.addEventListener('click',async ev=>{
   if(t.dataset.face){faceOv(t.dataset.face);return}
   if(t.dataset.fpic){if(t.classList.contains('done'))return;const img=new Image();img.onload=()=>enrollFrom(img,'punch',t);img.onerror=()=>{const p=$('#perr');if(p)p.textContent='เปิดรูปไม่ได้'};img.src=photoUrl(t.dataset.fpic);return}
   const a=t.dataset.act;
+  if(a==='fpick')$('#facePick').click();
   if(a==='fshot'){const sid=faceFor&&faceFor.sid;grabPhoto('ลงทะเบียนใบหน้า','หน้าตรง แสงพอ ให้ใบหน้าอยู่ในวงรี','#faceIn',async c=>{await faceOv(sid);enrollFrom(c,'photo')})}
   if(a==='fdone'){faceFor=null;closeOv();await refresh();if(tab==='staff')renderAdmin()}
   if(a==='fclear'){if(!arm(t,'ยืนยันลบ'))return;try{await api('/api/admin/face-clear',{sid:faceFor.sid});faceFor=null;closeOv();await refresh();renderAdmin();setMsg('ลบข้อมูลใบหน้าแล้ว')}catch(e){const p=$('#perr');if(p)p.textContent=e.message}}
