@@ -1,5 +1,5 @@
 # ระบบลงเวลาเข้างานบน Cloudflare (Workers + Durable Object แบบ SQLite ใช้ได้ในแพ็กเกจฟรี)
-name = "clock-in"
+name = "mama"
 main = "src/index.js"
 compatibility_date = "2025-09-01"
 
