@@ -219,9 +219,20 @@ function loadFace(){
   faceP.catch(()=>{faceP=null});
   return faceP;
 }
+// แท็บเล็ตบางรุ่นคำนวณด้วย GPU (WebGL) ได้ผลเพี้ยน หาหน้าไม่เจอ → ลองใหม่ด้วย CPU แล้วจำไว้ใช้ CPU ต่อในเครื่องนั้น
+let faceCpuTried=false;
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 async function faceDesc(src){
   const f=await loadFace();
-  const r=await f.detectSingleFace(src,new f.SsdMobilenetv1Options({minConfidence:.5})).withFaceLandmarks().withFaceDescriptor();
+  if(lsGet('clk_facecpu')==='1'&&f.tf.getBackend()!=='cpu'){await f.tf.setBackend('cpu');await f.tf.ready()}
+  const once=c=>f.detectSingleFace(src,new f.SsdMobilenetv1Options({minConfidence:c})).withFaceLandmarks().withFaceDescriptor();
+  let r=await once(.5)||await once(.3);
+  if(!r&&f.tf.getBackend()!=='cpu'&&!faceCpuTried){
+    faceCpuTried=true;const prev=f.tf.getBackend();
+    try{await f.tf.setBackend('cpu');await f.tf.ready();r=await once(.3)}catch(e){r=null}
+    if(r)lsSet('clk_facecpu','1');else{try{await f.tf.setBackend(prev);await f.tf.ready()}catch(e){}}
+  }
   return r?Array.from(r.descriptor,x=>Math.round(x*1e5)/1e5):null;
 }
 
@@ -663,7 +674,7 @@ async function enrollFrom(src,label,el){
   if(!faceFor)return;const p=$('#perr'),m=$('#fmsg');if(p)p.textContent='';if(m)m.textContent='กำลังอ่านใบหน้า…';
   try{
     const d=await faceDesc(src);
-    if(!d){if(m)m.textContent='';if(p)p.textContent='ไม่พบใบหน้าในรูปนี้ ลองรูปที่เห็นหน้าชัดกว่านี้';return}
+    if(!d){if(m)m.textContent='';if(p)p.textContent='ไม่พบใบหน้าในรูปนี้ ลองให้หน้าตรง อยู่กลางกรอบ ไม่ย้อนแสง และไม่ใส่หน้ากาก/แว่นดำ';return}
     const r=await api('/api/admin/face',{sid:faceFor.sid,d,src:label});
     if(el)el.classList.add('done');const n=$('#fN');if(n)n.textContent=r.faces;if(m)m.textContent='ลงทะเบียนแล้ว '+r.faces+' รูป';
     const s=S.staff.find(x=>x.id===faceFor.sid);if(s)s.faces=r.faces;
