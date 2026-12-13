@@ -32,6 +32,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .clk .count span{font-size:14px;opacity:.85}
 .clk .acts{display:flex;gap:10px;flex-wrap:wrap}
 .clk .acts button{background:#fff;color:var(--co);min-height:60px;font-size:18px;flex:1}
+.clk .acts #faceBtn{flex-basis:100%;min-height:76px;font-size:22px}
 .clk .acts .adm{background:transparent;color:#fff;border:1.5px solid rgba(255,255,255,.5);flex:none;font-size:15px}
 .staffwrap{padding:28px clamp(16px,2.5vw,32px)}
 .staffwrap h2{font-size:20px;margin-bottom:14px}
@@ -164,8 +165,8 @@ pre.sum{white-space:pre-wrap;background:var(--pale);padding:14px;border-radius:1
     <div class="date" id="kDate"></div>
     <div class="time num" id="kTime">--:--</div>
     <div class="count"><div><b class="num" id="cIn">0</b><span id="cInL">มาแล้ววันนี้</span></div><div><b class="num" id="cAll">0</b><span>พนักงานทั้งหมด</span></div><div><b class="num" id="cLate">0</b><span>มาสายวันนี้</span></div></div>
-    <div class="hint">แตะชื่อของคุณ หรือสแกนบัตรเพื่อลงเวลา</div>
-    <div class="acts"><button data-act="scan">สแกนบัตร QR</button><button class="adm" data-act="admin">ผู้ดูแล</button></div>
+    <div class="hint">แตะชื่อของคุณ หรือสแกนหน้า/บัตรเพื่อลงเวลา</div>
+    <div class="acts"><button data-act="facescan" id="faceBtn" hidden>สแกนใบหน้า</button><button data-act="scan">สแกนบัตร QR</button><button class="adm" data-act="admin">ผู้ดูแล</button></div>
   </section>
   <section class="staffwrap">
     <h2>พนักงาน</h2>
@@ -299,6 +300,7 @@ function renderKiosk(){
   $('#cIn').textContent=list.filter(s=>useOut()?openIn(s.id):cameToday(s.id)).length;
   $('#cInL').textContent=useOut()?'กำลังทำงาน':'มาแล้ววันนี้';
   $('#cLate').textContent=new Set(S.punches.filter(e=>e.day===today&&e.type==='in'&&e.late>0).map(e=>e.sid)).size;
+  $('#faceBtn').hidden=!(ready&&S.settings.faceMode&&S.settings.faceMode!=='off'&&list.some(s=>s.faces>0));
   if(ready)$('#kNote').textContent='';
 }
 function renderAll(){document.body.classList.toggle('noout',!useOut());renderKiosk();if(unlocked&&!$('#admin').hidden&&tab==='today')renderAdmin()}
@@ -341,6 +343,7 @@ async function doSave(){
     doneT=setTimeout(closeOv,4000);
   }catch(err){
     if(err.status===409)return msgOv(flow.s.name,err.message);
+    if(err.status===422&&flow.via==='face')return openOv(`<h2>ยืนยันใบหน้าไม่ผ่าน</h2><p class="sub">${esc(err.message)}</p><div class="big2"><button class="pri" data-act="facescan">สแกนใหม่</button><button data-act="close">ยกเลิก</button></div>`);
     if(err.status===422&&err.data&&err.data.face){flow.photo=null;return openOv(`<h2>ยืนยันตัวตนไม่ผ่าน</h2><p class="sub">${esc(err.message)}</p><div class="big2"><button class="pri" data-act="snap">ถ่ายรูปใหม่</button><button data-act="close">ยกเลิก</button></div><div class="err" id="perr"></div>`)}
     openOv(`<h2>บันทึกไม่สำเร็จ</h2><p class="sub">${esc(err.message)}</p><div class="big2"><button class="pri" data-act="retry">ลองอีกครั้ง</button><button data-act="close">ยกเลิก</button></div>`);
   }
@@ -365,6 +368,24 @@ async function liveCam(mode,title,sub){
   const v=$('#camV');v.srcObject=stream;try{await v.play()}catch(e){}
   return new Promise(res=>{
     camDone=res;
+    if(mode==='face'){
+      // หาใบหน้าในภาพสดเรื่อยๆ เจอแล้วถามเซิร์ฟเวอร์ว่าเป็นใคร
+      let busy=false,miss=0;
+      camLoop=setInterval(async()=>{
+        if(busy||!v.videoWidth||!camDone)return;busy=true;
+        try{
+          const sc=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight));const c=document.createElement('canvas');
+          c.width=Math.round(v.videoWidth*sc);c.height=Math.round(v.videoHeight*sc);c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+          const d=await faceDesc(c);if(!camDone)return;
+          const st=$('#perr');
+          if(!d){if(st)st.textContent='ยังไม่เห็นใบหน้า ขยับเข้ามาใกล้ หน้าตรง และอยู่ในที่สว่าง';return}
+          if(st)st.textContent='กำลังตรวจ…';
+          try{const r=await api('/api/identify',{d});if(!camDone)return;const done=camDone;camDone=null;stopCam();done({c,d,sid:r.sid})}
+          catch(e){miss++;if(st)st.textContent=miss>=3?'ระบบจำหน้าไม่ได้ ใช้ PIN หรือบัตรแทนได้':e.message}
+        }catch(e){const st=$('#perr');if(st)st.textContent=e.message||'ตรวจใบหน้าไม่ได้'}
+        finally{busy=false}
+      },700);
+    }
     if(mode==='qr'){
       const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true});
       camLoop=setInterval(()=>{
@@ -425,6 +446,22 @@ function scanCard(){
     return;
   }
   oldScan();
+}
+async function scanFace(){
+  if(!ready)return msgOv('ยังลงเวลาไม่ได้','เครื่องนี้ยังไม่ได้ตั้งเป็นเครื่องลงเวลา');
+  openOv('<h2>เตรียมกล้อง…</h2><p class="sub">ครั้งแรกอาจใช้เวลาสักครู่</p>');
+  try{await loadFace()}catch(e){return msgOv('ใช้สแกนใบหน้าไม่ได้','โหลดตัวจดจำใบหน้าไม่ได้ ลองใหม่ หรือใช้ PIN / บัตร')}
+  let r;
+  try{r=await liveCam('face','สแกนใบหน้า','มองกล้อง ให้หน้าอยู่ในวงรี ระบบจะหาเองว่าเป็นใคร')}
+  catch(e){return msgOv('เปิดกล้องไม่ได้','อนุญาตให้ใช้กล้อง แล้วลองอีกครั้ง หรือใช้ PIN / บัตร')}
+  if(!r)return closeOv();
+  const s=S.staff.find(x=>x.id===r.sid);if(!s)return msgOv('ไม่พบพนักงาน','ลองใหม่อีกครั้ง');
+  if(!useOut()){const c=cameToday(s.id);if(c)return msgOv(s.name,'ลงเวลาเข้างานวันนี้แล้ว เมื่อ '+hm(c.ts)+' น.')}
+  const small=r.c.width>720||r.c.height>720?toCanvas(r.c,720):r.c;
+  flow={s,via:'face',face:{d:r.d},photo:small.toDataURL('image/jpeg',.75)};
+  const o=useOut()?openIn(s.id):null;
+  openOv(`<img class="donepic" src="${flow.photo}" alt=""><h2>สวัสดี ${esc(s.name)}</h2><p class="sub">${useOut()?(o?'เข้างานเมื่อ '+hm(o.ts):'ยังไม่ได้ลงเวลาเข้างาน'):'กดยืนยันเพื่อลงเวลาเข้างาน'}</p>
+  <div class="big2">${useOut()?`<button class="${o?'':'pri'}" data-type="in">เข้างาน</button><button class="${o?'pri':''}" data-type="out">ออกงาน</button>`:'<button class="pri" data-type="in">ยืนยันลงเวลาเข้างาน</button>'}<button data-act="close">ไม่ใช่ฉัน</button></div>`);
 }
 function oldScan(){
   if(!app)return $('#qrIn').click();
@@ -739,7 +776,7 @@ document.addEventListener('click',async ev=>{
     drawDots();if(flow.pin.length===4){const p=flow.pin;flow.onPin(p)}return;
   }
   if(t.dataset.sid){const s=S.staff.find(x=>x.id===t.dataset.sid);if(s)startStaff(s,'pin');return}
-  if(t.dataset.type&&flow){flow.type=t.dataset.type;return S.settings.requirePhoto?stepPhoto():doSave()}
+  if(t.dataset.type&&flow){flow.type=t.dataset.type;if(flow.via==='face')return doSave();return S.settings.requirePhoto?stepPhoto():doSave()}
   if(t.dataset.big){openOv(`<img class="bigimg" src="${esc(t.dataset.big)}" alt=""><p class="sub">${esc(t.dataset.cap)}</p><button data-act="close">ปิด</button>`);return}
   if(t.dataset.tab){tab=t.dataset.tab;if(tab==='report')rep.list=null;if(tab==='offs')offs.list=null;if(tab==='bonus')bon.rows=null;if(tab==='photos')gal.list=null;renderAdmin();return}
   if(t.dataset.open){rep.open=rep.open===t.dataset.open?null:t.dataset.open;drawReport();return}
@@ -772,6 +809,7 @@ document.addEventListener('click',async ev=>{
   if(a==='sumsend'){try{await api('/api/admin/summary-send',{});setMsg('ส่งสรุปเข้า LINE แล้ว')}catch(e){setMsg(e.message)}}
   if(a==='close'){clearInterval(scanPoll);closeOv()}
   if(a==='scan')scanCard();
+  if(a==='facescan')scanFace();
   if(a==='snap')grabPhoto(`${flow&&flow.type==='out'?'ออกงาน':'เข้างาน'} · ${esc(flow?flow.s.name:'')}`,'มองกล้อง ให้ใบหน้าอยู่ในวงรี แล้วกดถ่ายรูป','#camIn',usePhoto);
   if(a==='camshot')camShot();
   if(a==='camcancel'){stopCam();closeOv()}

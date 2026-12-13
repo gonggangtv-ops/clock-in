@@ -227,9 +227,14 @@ class Clock {
         return json({ ok: true });
       }
 
-      if (p === '/api/pin' || p === '/api/punch') {
+      if (p === '/api/pin' || p === '/api/punch' || p === '/api/identify') {
         if (!(admin || (await this.isDevice(req)))) throw new HttpError(401, 'เครื่องนี้ยังไม่ได้ตั้งเป็นเครื่องลงเวลา');
         if (p === '/api/pin') return json(await this.checkPin(body));
+        if (p === '/api/identify') {
+          const r = await this.identify(body.d);
+          if (!r) throw new HttpError(404, 'ไม่รู้จักใบหน้านี้ ลองหันหน้าตรงอีกครั้ง หรือใช้ PIN / บัตร');
+          return json({ ok: true, sid: r.sid, name: r.name });
+        }
         return json(await this.punch(body, url.origin));
       }
 
@@ -324,9 +329,15 @@ class Clock {
       const had = (await this.all("SELECT ts FROM punches WHERE sid=? AND day=? AND type='in' ORDER BY ts LIMIT 1", s.id, this.dayOf(Date.now())))[0];
       if (had) throw new HttpError(409, `${s.name} ลงเวลาเข้างานวันนี้แล้ว เมื่อ ${this.hm(had.ts)} น.`, { already: had.ts });
     }
-    const via = body.via === 'qr' ? 'qr' : 'pin';
+    const via = body.via === 'qr' ? 'qr' : body.via === 'face' ? 'face' : 'pin';
     const st = this.settings();
-    if (via === 'pin' || st.qrPin) await this.verifyStaffPin(s, body.pin);
+    if (via === 'face') {
+      // สแกนหน้าอย่างเดียว: เซิร์ฟเวอร์ต้องจำหน้าได้ว่าเป็นคนนี้เองถึงจะลงเวลาได้
+      if (st.faceMode === 'off') throw new HttpError(400, 'ยังไม่ได้เปิดใช้การเทียบใบหน้า');
+      if (!body.photo) throw new HttpError(400, 'ต้องมีรูปถ่าย');
+      const r = await this.identify(body.face && body.face.d);
+      if (!r || r.sid !== s.id) throw new HttpError(422, 'ยืนยันใบหน้าไม่ผ่าน ลองใหม่หรือใช้ PIN / บัตร', { face: 'mismatch' });
+    } else if (via === 'pin' || st.qrPin) await this.verifyStaffPin(s, body.pin);
 
     let bin = null, photoB64 = null;
     if (body.photo) {
@@ -366,6 +377,27 @@ class Clock {
   }
 
   /* ----- ใบหน้า ----- */
+  // หาว่าใบหน้านี้เป็นใคร: ต้องใกล้กว่าเกณฑ์ และห่างจากคนที่เหมือนรองลงมาพอสมควร (กันจำผิดคน)
+  async identify(d) {
+    const v = validDesc(d);
+    if (!v) return null;
+    const thr = this.faceThreshold(this.settings().faceLevel);
+    const rows = await this.all('SELECT f.sid, f.d, s.name FROM faces f JOIN staff s ON s.id=f.sid WHERE s.active=1');
+    const best = new Map();
+    for (const r of rows) {
+      let ref; try { ref = JSON.parse(r.d); } catch { continue; }
+      if (!validDesc(ref)) continue;
+      let sum = 0;
+      for (let i = 0; i < 128; i++) sum += (v[i] - ref[i]) ** 2;
+      const dist = Math.sqrt(sum);
+      const cur = best.get(r.sid);
+      if (!cur || dist < cur.dist) best.set(r.sid, { sid: r.sid, name: r.name, dist });
+    }
+    const list = [...best.values()].sort((a, b) => a.dist - b.dist);
+    if (!list.length || list[0].dist > thr) return null;
+    if (list[1] && list[1].dist - list[0].dist < 0.06) return null;
+    return list[0];
+  }
   faceThreshold(level) { return level === 'strict' ? 0.42 : level === 'loose' ? 0.58 : 0.5; }
   // ผล: off | unenrolled | error | noface | match | mismatch
   async faceCheck(s, hasPhoto, face, st) {
