@@ -113,6 +113,7 @@ class Clock {
     return {
       grace: +this.cfg('grace', '5') || 0,
       requirePhoto: this.cfg('requirePhoto', '1') === '1',
+      useOut: this.cfg('useOut', '0') === '1',
       qrPin: this.cfg('qrPin', '0') === '1',
       lineMode: this.cfg('lineMode', 'all'),
       faceMode: this.cfg('faceMode', 'flag'),
@@ -261,7 +262,7 @@ class Clock {
     const s = this.settings();
     return {
       admin, now, today, staff, punches,
-      settings: admin ? s : { grace: s.grace, requirePhoto: s.requirePhoto, qrPin: s.qrPin, faceMode: s.faceMode },
+      settings: admin ? s : { grace: s.grace, requirePhoto: s.requirePhoto, qrPin: s.qrPin, faceMode: s.faceMode, useOut: s.useOut },
     };
   }
 
@@ -316,7 +317,13 @@ class Clock {
   async punch(body, origin) {
     const s = await this.staffRow(String(body.sid || ''));
     if (!s || !s.active) throw new HttpError(404, 'ไม่พบพนักงาน');
-    const type = body.type === 'out' ? 'out' : 'in';
+    const st0 = this.settings();
+    // ปิดการลงเวลาออก: ลงได้แค่เข้างานวันละครั้ง
+    const type = st0.useOut && body.type === 'out' ? 'out' : 'in';
+    if (!st0.useOut) {
+      const had = (await this.all("SELECT ts FROM punches WHERE sid=? AND day=? AND type='in' ORDER BY ts LIMIT 1", s.id, this.dayOf(Date.now())))[0];
+      if (had) throw new HttpError(409, `${s.name} ลงเวลาเข้างานวันนี้แล้ว เมื่อ ${this.hm(had.ts)} น.`, { already: had.ts });
+    }
     const via = body.via === 'qr' ? 'qr' : 'pin';
     const st = this.settings();
     if (via === 'pin' || st.qrPin) await this.verifyStaffPin(s, body.pin);
@@ -436,6 +443,7 @@ class Clock {
       // บันทึกเฉพาะค่าที่ส่งมา ค่าอื่นคงเดิม
       if ('grace' in body) await this.setCfg('grace', Math.max(0, Math.min(120, Math.round(+body.grace || 0))));
       if ('requirePhoto' in body) await this.setCfg('requirePhoto', body.requirePhoto ? '1' : '0');
+      if ('useOut' in body) await this.setCfg('useOut', body.useOut ? '1' : '0');
       if ('qrPin' in body) await this.setCfg('qrPin', body.qrPin ? '1' : '0');
       if (['all', 'in', 'late', 'off'].includes(body.lineMode)) await this.setCfg('lineMode', body.lineMode);
       if (['off', 'flag', 'block'].includes(body.faceMode)) await this.setCfg('faceMode', body.faceMode);
