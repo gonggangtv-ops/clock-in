@@ -18,6 +18,7 @@ import android.view.MotionEvent;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -46,6 +47,10 @@ public class MainActivity extends Activity {
     private static final int REQ_SHOT = 8;
     private static final int REQ_PERM_SHOT = 9;
     private static final int REQ_PERM_START = 10;
+    private static final int REQ_PERM_WEB = 11;
+
+    // หน้าเว็บขอใช้กล้องสด (getUserMedia) ระหว่างรอผู้ใช้อนุญาตสิทธิ์กล้อง
+    private PermissionRequest pendingWebReq;
 
     private WebView web;
     private SharedPreferences prefs;
@@ -208,6 +213,7 @@ public class MainActivity extends Activity {
 
     class Bridge {
         @JavascriptInterface public boolean isApp() { return true; }
+        @JavascriptInterface public boolean liveCam() { return true; }
 
         @JavascriptInterface public void scanQr(String prompt) {
             ui.post(() -> startScan(prompt));
@@ -283,6 +289,15 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         super.onRequestPermissionsResult(code, perms, res);
+        if (code == REQ_PERM_WEB) {
+            PermissionRequest r = pendingWebReq;
+            pendingWebReq = null;
+            if (r != null) {
+                if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) r.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                else r.deny();
+            }
+            return;
+        }
         if (code == REQ_PERM_SHOT) {
             WebChromeClient.FileChooserParams p = pendingParams;
             pendingParams = null;
@@ -328,6 +343,26 @@ public class MainActivity extends Activity {
     // ---------- WebView ----------
 
     class Chrome extends WebChromeClient {
+        // กล้องสดในหน้าเว็บ: ถ่ายรูปและสแกน QR ในแอปเลย ไม่ต้องสลับไปแอปกล้อง
+        // (แท็บเล็ตแรมน้อยมักปิดแอปนี้ทิ้งตอนเปิดแอปกล้อง ทำให้แอปเด้ง)
+        @Override
+        public void onPermissionRequest(PermissionRequest req) {
+            ui.post(() -> {
+                boolean video = false;
+                for (String r : req.getResources()) if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) video = true;
+                Uri home = Uri.parse(url());
+                boolean ours = req.getOrigin() != null && home.getHost() != null && home.getHost().equals(req.getOrigin().getHost());
+                if (!video || !ours) { req.deny(); return; }
+                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    req.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                } else {
+                    if (pendingWebReq != null) pendingWebReq.deny();
+                    pendingWebReq = req;
+                    requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_PERM_WEB);
+                }
+            });
+        }
+
         @Override
         public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
             if (fileCallback != null) fileCallback.onReceiveValue(null);

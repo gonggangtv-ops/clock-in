@@ -68,6 +68,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .prev{width:120px;height:120px;object-fit:cover;border-radius:16px;margin:6px auto 10px;display:block}
 #qr{display:grid;place-items:center;margin:16px 0;padding:16px;background:#fff;border-radius:12px}
 .bigimg{max-width:100%;border-radius:14px}
+.cam{position:relative;width:100%;aspect-ratio:3/4;max-height:52vh;background:#000;border-radius:16px;overflow:hidden;margin:8px 0 12px}
+.cam video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.cam.qr video{transform:none}
+.cam .frame{position:absolute;inset:18%;border:3px solid rgba(255,255,255,.85);border-radius:18px;pointer-events:none}
+.cam .oval{position:absolute;left:20%;right:20%;top:12%;bottom:18%;border:3px dashed rgba(255,255,255,.8);border-radius:50%;pointer-events:none}
 
 #admin{min-height:100vh}
 .abar{background:var(--co);color:#fff;padding:18px clamp(16px,3vw,32px) 0}
@@ -272,7 +277,7 @@ function renderAll(){renderKiosk();if(unlocked&&!$('#admin').hidden&&tab==='toda
 
 /* ---------- overlay / flow ---------- */
 function openOv(html){clearTimeout(doneT);box.innerHTML=html;ov.hidden=false}
-function closeOv(){clearTimeout(doneT);ov.hidden=true;box.innerHTML='';flow=null}
+function closeOv(){clearTimeout(doneT);if(camStream||camDone)stopCam();ov.hidden=true;box.innerHTML='';flow=null}
 function pinHTML(t,sub){return `<h2>${t}</h2><p class="sub">${sub}</p><div class="dots" id="dots">${'<i></i>'.repeat(4)}</div><div class="pad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join('')}<button class="ghost" data-k="x">ยกเลิก</button><button data-k="0">0</button><button class="ghost" data-k="b" aria-label="ลบ">ลบ</button></div><div class="err" id="perr"></div>`}
 function askPin(t,sub,cb){flow=flow||{};flow.pin='';flow.onPin=cb;openOv(pinHTML(t,sub))}
 function drawDots(){const d=$('#dots');if(!d)return;[...d.children].forEach((i,n)=>i.classList.toggle('on',n<flow.pin.length))}
@@ -313,11 +318,48 @@ async function doSave(){
 /* ---------- images ---------- */
 function loadImg(f){return new Promise((res,rej)=>{const u=URL.createObjectURL(f);const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('เปิดรูปไม่ได้'));i.src=u})}
 function toCanvas(img,max){const r=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*r);c.height=Math.round(img.naturalHeight*r);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c}
-$('#camIn').addEventListener('change',async ev=>{
-  const f=ev.target.files[0];ev.target.value='';if(!f||!flow)return;
+/* ---------- กล้องสดในหน้า (ไม่ต้องสลับไปแอปกล้อง) ---------- */
+let camStream=null,camLoop=null,camDone=null;
+const liveCamOk=()=>!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+function stopCam(){clearInterval(camLoop);camLoop=null;if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null}const d=camDone;camDone=null;if(d)d(null)}
+// mode: 'photo' → คืน canvas, 'qr' → คืนข้อความใน QR, null = ยกเลิก · โยน error ถ้าเปิดกล้องไม่ได้
+async function liveCam(mode,title,sub){
+  if(!liveCamOk())throw new Error('nocam');
+  stopCam();
+  const facing=mode==='qr'&&!app?'environment':'user';
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:960}},audio:false});
+  camStream=stream;
+  openOv(`<h2>${title}</h2><p class="sub">${sub}</p><div class="cam${mode==='qr'?' qr':''}"><video id="camV" autoplay playsinline muted></video><div class="${mode==='qr'?'frame':'oval'}"></div></div>
+  <div class="big2" style="margin-top:0">${mode==='photo'?'<button class="pri" data-act="camshot">ถ่ายรูป</button>':''}<button data-act="camcancel">ยกเลิก</button></div><div class="err" id="perr"></div>`);
+  const v=$('#camV');v.srcObject=stream;try{await v.play()}catch(e){}
+  return new Promise(res=>{
+    camDone=res;
+    if(mode==='qr'){
+      const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true});
+      camLoop=setInterval(()=>{
+        if(!v.videoWidth||typeof jsQR!=='function')return;
+        const sc=Math.min(1,640/v.videoWidth);c.width=Math.round(v.videoWidth*sc);c.height=Math.round(v.videoHeight*sc);
+        x.drawImage(v,0,0,c.width,c.height);const r=jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height);
+        if(r&&r.data){camDone=null;stopCam();res(r.data)}
+      },250);
+    }
+  });
+}
+function camShot(){
+  const v=$('#camV');if(!v||!v.videoWidth||!camDone)return;
+  const sc=Math.min(1,720/Math.max(v.videoWidth,v.videoHeight));const c=document.createElement('canvas');
+  c.width=Math.round(v.videoWidth*sc);c.height=Math.round(v.videoHeight*sc);c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+  const d=camDone;camDone=null;stopCam();d(c);
+}
+// ถ่ายรูป: ใช้กล้องสดก่อน ถ้าไม่ได้ค่อยเปิดแอปกล้องแบบเดิม
+async function grabPhoto(title,sub,fallbackInput,onCanvas){
   let c;
-  try{c=toCanvas(await loadImg(f),720);flow.photo=c.toDataURL('image/jpeg',.75)}
-  catch(e){const p=$('#perr');if(p)p.textContent='ถ่ายรูปไม่สำเร็จ ลองอีกครั้ง';return}
+  try{c=await liveCam('photo',title,sub)}catch(e){return $(fallbackInput).click()}
+  if(c)onCanvas(c);
+}
+async function usePhoto(c){
+  if(!flow)return;
+  flow.photo=c.toDataURL('image/jpeg',.75);
   flow.face=null;
   if(S.settings.faceMode&&S.settings.faceMode!=='off'&&flow.s.faces>0){
     openOv(`<h2>กำลังตรวจใบหน้า…</h2><img class="prev" src="${flow.photo}" alt="">`);
@@ -325,6 +367,13 @@ $('#camIn').addEventListener('change',async ev=>{
     if(!flow)return;
   }
   doSave();
+}
+$('#camIn').addEventListener('change',async ev=>{
+  const f=ev.target.files[0];ev.target.value='';if(!f||!flow)return;
+  let c;
+  try{c=toCanvas(await loadImg(f),720)}
+  catch(e){const p=$('#perr');if(p)p.textContent='ถ่ายรูปไม่สำเร็จ ลองอีกครั้ง';return}
+  usePhoto(c);
 });
 
 /* ---------- QR ---------- */
@@ -338,6 +387,13 @@ const app=window.ClkApp&&typeof window.ClkApp.scanQr==='function'?window.ClkApp:
 let scanPoll=null;
 function scanCard(){
   if(!ready)return msgOv('ยังลงเวลาไม่ได้','เครื่องนี้ยังไม่ได้ตั้งเป็นเครื่องลงเวลา');
+  if(liveCamOk()){
+    liveCam('qr','สแกนบัตร','ยื่นบัตรให้ QR อยู่ในกรอบ').then(t=>{if(t)fromCard(t);else closeOv()}).catch(()=>oldScan());
+    return;
+  }
+  oldScan();
+}
+function oldScan(){
   if(!app)return $('#qrIn').click();
   clearInterval(scanPoll);
   openOv('<h2>เปิดกล้อง…</h2><p class="sub">ยื่นบัตรให้ QR อยู่ในกรอบ</p>');
@@ -636,7 +692,7 @@ document.addEventListener('click',async ev=>{
   if(t.dataset.face){faceOv(t.dataset.face);return}
   if(t.dataset.fpic){if(t.classList.contains('done'))return;const img=new Image();img.onload=()=>enrollFrom(img,'punch',t);img.onerror=()=>{const p=$('#perr');if(p)p.textContent='เปิดรูปไม่ได้'};img.src=photoUrl(t.dataset.fpic);return}
   const a=t.dataset.act;
-  if(a==='fshot')$('#faceIn').click();
+  if(a==='fshot'){const sid=faceFor&&faceFor.sid;grabPhoto('ลงทะเบียนใบหน้า','หน้าตรง แสงพอ ให้ใบหน้าอยู่ในวงรี','#faceIn',async c=>{await faceOv(sid);enrollFrom(c,'photo')})}
   if(a==='fdone'){faceFor=null;closeOv();await refresh();if(tab==='staff')renderAdmin()}
   if(a==='fclear'){if(!arm(t,'ยืนยันลบ'))return;try{await api('/api/admin/face-clear',{sid:faceFor.sid});faceFor=null;closeOv();await refresh();renderAdmin();setMsg('ลบข้อมูลใบหน้าแล้ว')}catch(e){const p=$('#perr');if(p)p.textContent=e.message}}
   if(a==='oload'){offs.month=$('#oMonth').value||offs.month;offs.list=null;$('#oOut').innerHTML='<p class="note">กำลังโหลด…</p>';loadOffs()}
@@ -646,7 +702,9 @@ document.addEventListener('click',async ev=>{
   if(a==='sumsend'){try{await api('/api/admin/summary-send',{});setMsg('ส่งสรุปเข้า LINE แล้ว')}catch(e){setMsg(e.message)}}
   if(a==='close'){clearInterval(scanPoll);closeOv()}
   if(a==='scan')scanCard();
-  if(a==='snap')$('#camIn').click();
+  if(a==='snap')grabPhoto(`${flow&&flow.type==='out'?'ออกงาน':'เข้างาน'} · ${esc(flow?flow.s.name:'')}`,'มองกล้อง ให้ใบหน้าอยู่ในวงรี แล้วกดถ่ายรูป','#camIn',usePhoto);
+  if(a==='camshot')camShot();
+  if(a==='camcancel'){stopCam();closeOv()}
   if(a==='retry')doSave();
   if(a==='admin')gate();
   if(a==='exit')showKiosk();
