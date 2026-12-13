@@ -114,6 +114,7 @@ class Clock {
       grace: +this.cfg('grace', '5') || 0,
       requirePhoto: this.cfg('requirePhoto', '1') === '1',
       useOut: this.cfg('useOut', '0') === '1',
+      photoDays: +this.cfg('photoDays', '90') || 0,
       qrPin: this.cfg('qrPin', '0') === '1',
       lineMode: this.cfg('lineMode', 'all'),
       faceMode: this.cfg('faceMode', 'flag'),
@@ -476,6 +477,7 @@ class Clock {
       if ('grace' in body) await this.setCfg('grace', Math.max(0, Math.min(120, Math.round(+body.grace || 0))));
       if ('requirePhoto' in body) await this.setCfg('requirePhoto', body.requirePhoto ? '1' : '0');
       if ('useOut' in body) await this.setCfg('useOut', body.useOut ? '1' : '0');
+      if ('photoDays' in body) await this.setCfg('photoDays', Math.max(0, Math.min(3650, Math.round(+body.photoDays || 0))));
       if ('qrPin' in body) await this.setCfg('qrPin', body.qrPin ? '1' : '0');
       if (['all', 'in', 'late', 'off'].includes(body.lineMode)) await this.setCfg('lineMode', body.lineMode);
       if (['off', 'flag', 'block'].includes(body.faceMode)) await this.setCfg('faceMode', body.faceMode);
@@ -729,10 +731,23 @@ class Clock {
     return next;
   }
   // Cron เรียกทุกนาที: ถ้าถึงรอบส่งสรุปแล้วและยังไม่ได้ส่ง ให้ส่ง (ไม่ส่งย้อนหลังเกิน 30 นาที)
+  // ลบรูปที่เก่ากว่าที่ตั้งไว้ (ทำวันละครั้ง) ข้อมูลเวลาเข้างานยังอยู่ครบ แค่ไม่มีรูป
+  async cleanupPhotos(now) {
+    const days = this.settings().photoDays;
+    if (!days) return 0;
+    const cutoff = now - days * 864e5;
+    await this.run('UPDATE punches SET photo=NULL WHERE photo IS NOT NULL AND ts<?', cutoff);
+    const r = await this.db.prepare('DELETE FROM photos WHERE created<?').bind(cutoff).run();
+    return (r.meta && r.meta.changes) || 0;
+  }
   async cron() {
     await this.init();
     const now = Date.now();
     const today = this.dayOf(now);
+    if (this.cfg('lastCleanup') !== today) {
+      await this.setCfg('lastCleanup', today);
+      try { await this.cleanupPhotos(now); } catch (e) { console.error('cleanup', e); }
+    }
     const due = this.summaryTimes().map(t => ({ t, ts: this.localTs(today, t) })).filter(x => x.ts <= now).pop();
     if (!due || now - due.ts > 30 * 60000 || this.cfg('lastSummary') === today + ' ' + due.t) return;
     await this.setCfg('lastSummary', today + ' ' + due.t);
