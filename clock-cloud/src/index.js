@@ -604,6 +604,20 @@ class Clock {
         JSON.stringify(d.map(x => Math.round(x * 1e5) / 1e5)), Date.now(), clean(body.src, 40));
       return { ok: true, faces: n + 1 };
     }
+    if (path === 'staff-delete' && method === 'POST') {
+      const s = await this.staffRow(String(body.id || ''));
+      if (!s) throw new HttpError(404, 'ไม่พบพนักงาน');
+      const n = (await this.all('SELECT COUNT(*) AS n FROM punches WHERE sid=?', s.id))[0].n;
+      // มีประวัติลงเวลาแล้ว ต้องลบประวัติด้วย (ยืนยันจากหน้าเว็บ) ไม่งั้นแนะนำให้ตั้งเป็นลาออกแทน
+      if (n && !body.withHistory) throw new HttpError(409, `${s.name} มีประวัติลงเวลา ${n} ครั้ง`, { punches: n });
+      const photos = await this.all('SELECT photo FROM punches WHERE sid=? AND photo IS NOT NULL', s.id);
+      for (const r of photos) await this.run('DELETE FROM photos WHERE id=?', r.photo);
+      await this.run('DELETE FROM punches WHERE sid=?', s.id);
+      await this.run('DELETE FROM faces WHERE sid=?', s.id);
+      await this.run('DELETE FROM offs WHERE sid=?', s.id);
+      await this.run('DELETE FROM staff WHERE id=?', s.id);
+      return { ok: true };
+    }
     if (path === 'face-clear' && method === 'POST') {
       await this.run('DELETE FROM faces WHERE sid=?', String(body.sid || ''));
       return { ok: true };
