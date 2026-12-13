@@ -1,15 +1,17 @@
-# ระบบลงเวลาเข้างานบน Cloudflare (Workers + Durable Object แบบ SQLite ใช้ได้ในแพ็กเกจฟรี)
+# ระบบลงเวลาเข้างานบน Cloudflare (Workers + D1 ใช้ได้ในแพ็กเกจฟรี)
 name = "mama"
 main = "src/index.js"
 compatibility_date = "2025-09-01"
 
-[[durable_objects.bindings]]
-name = "STORE"
-class_name = "ClockStore"
+# ฐานข้อมูล D1 (GitHub Actions สร้างให้อัตโนมัติและใส่ database_id ตอนขึ้นเว็บ)
+[[d1_databases]]
+binding = "DB"
+database_name = "mama-clock"
+database_id = "00000000-0000-0000-0000-000000000000"
 
-[[migrations]]
-tag = "v1"
-new_sqlite_classes = ["ClockStore"]
+# ส่งสรุปเข้า LINE: ตรวจทุกนาทีว่าถึงเวลาที่ตั้งไว้หรือยัง
+[triggers]
+crons = ["* * * * *"]
 
 [[rules]]
 type = "Text"
