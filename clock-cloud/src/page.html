@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ลงเวลาเข้างาน</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0d14,#e9ecf8);--mute:light-dark(#5a6275,#9aa3bd);--pale:light-dark(#eef2ff,#141a2e);--line:light-dark(#d7ddf0,#252c45);--co:#1240e0;--coi:light-dark(#1240e0,#7d9bff);--red:light-dark(#c1121f,#ff6b6b);--ok:light-dark(#0f7a3d,#5fd38d)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,h3{line-height:1.15;margin:0}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 18px;background:var(--pale);font-weight:600}
+button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--coi);outline-offset:2px}
+.pri{background:var(--co);color:#fff}
+.num{font-family:"Space Grotesk","IBM Plex Sans Thai",sans-serif;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+#kiosk{display:grid;grid-template-columns:minmax(0,38fr) minmax(0,62fr);min-height:100vh}
+.clk{background:var(--co);color:#fff;padding:32px clamp(20px,3vw,40px);display:flex;flex-direction:column;gap:18px}
+.clk .date{font-size:18px;opacity:.9}
+.clk .time{font-size:clamp(64px,9vw,120px);line-height:1;font-weight:600;letter-spacing:-2px}
+.clk .time small{font-size:.4em;opacity:.7;margin-left:6px}
+.clk .hint{font-size:20px;font-weight:500;margin-top:auto}
+.clk .count{display:flex;gap:28px}
+.clk .count b{display:block;font-size:44px;line-height:1}
+.clk .count span{font-size:14px;opacity:.85}
+.clk .acts{display:flex;gap:10px;flex-wrap:wrap}
+.clk .acts button{background:#fff;color:var(--co);min-height:60px;font-size:18px;flex:1}
+.clk .acts .adm{background:transparent;color:#fff;border:1.5px solid rgba(255,255,255,.5);flex:none;font-size:15px}
+.staffwrap{padding:28px clamp(16px,2.5vw,32px)}
+.staffwrap h2{font-size:20px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.tile{background:var(--pale);border-radius:16px;min-height:112px;padding:14px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;border:2px solid transparent}
+.tile .av{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--bg);color:var(--coi);font-weight:700;font-size:19px}
+.tile .nm{font-size:18px;font-weight:600;line-height:1.2}
+.tile .st{font-size:14px;color:var(--mute);font-weight:500}
+.tile.in{border-color:var(--co)}
+.tile.in .av{background:var(--co);color:#fff}
+.tile.in .st{color:var(--coi)}
+.empty{padding:28px;border:2px dashed var(--line);border-radius:16px;color:var(--mute)}
+.note{font-size:14px;color:var(--mute);margin-top:14px}
+@media(max-width:760px){#kiosk{grid-template-columns:1fr}.clk .hint{margin-top:8px}}
+
+#ov{position:fixed;inset:0;background:rgba(5,8,20,.6);display:grid;place-items:center;padding:16px;z-index:9}
+.box{background:var(--bg);border-radius:22px;padding:26px;width:min(440px,100%);max-height:94vh;overflow:auto;text-align:center}
+.box h2{font-size:28px}
+.box .sub{color:var(--mute);margin:6px 0 16px}
+.box input.pw{width:100%;min-height:52px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);padding:0 14px;font-size:18px;margin-bottom:12px}
+.dots{display:flex;gap:16px;justify-content:center;margin:8px 0 20px}
+.dots i{width:18px;height:18px;border-radius:50%;border:2px solid var(--coi)}
+.dots i.on{background:var(--coi)}
+.dots.bad{animation:sh .35s}
+@keyframes sh{25%{transform:translateX(-10px)}75%{transform:translateX(10px)}}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.pad button{min-height:68px;font-size:26px;font-family:"Space Grotesk",sans-serif}
+.pad .ghost{background:transparent;font-size:16px;font-family:inherit}
+.big2{display:grid;gap:12px;margin-top:8px}
+.big2 button{min-height:84px;font-size:24px}
+.ok{font-size:64px;font-weight:700;color:var(--coi);line-height:1}
+.late{color:var(--red);font-weight:600;font-size:20px;margin-top:6px}
+.err{color:var(--red);margin-top:10px;min-height:1.5em}
+.prev{width:120px;height:120px;object-fit:cover;border-radius:16px;margin:6px auto 10px;display:block}
+#qr{display:grid;place-items:center;margin:16px 0;padding:16px;background:#fff;border-radius:12px}
+.bigimg{max-width:100%;border-radius:14px}
+
+#admin{min-height:100vh}
+.abar{background:var(--co);color:#fff;padding:18px clamp(16px,3vw,32px) 0}
+.abar .top{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
+.abar h1{font-size:30px}
+.abar .out{background:rgba(255,255,255,.15);color:#fff}
+.tabs{display:flex;gap:4px;margin-top:14px;overflow-x:auto}
+.tabs button{background:transparent;color:#fff;border-radius:12px 12px 0 0;opacity:.8;flex:none}
+.tabs button.on{background:var(--bg);color:var(--ink);opacity:1}
+#ad{max-width:1240px;margin:0 auto;padding:22px clamp(16px,3vw,32px) 60px}
+#ad h2{font-size:24px;margin:6px 0 14px}
+#ad h3{font-size:18px;margin:22px 0 10px}
+.rows{display:grid;gap:8px}
+.row{background:var(--pale);border-radius:14px;padding:12px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.row .who{font-weight:600;flex:1 1 140px}
+.row .t{font-size:15px;color:var(--mute)}
+.row .t b{color:var(--ink)}
+.tag{font-size:13px;padding:2px 10px;border-radius:99px;background:var(--bg);font-weight:600}
+.tag.in{background:var(--co);color:#fff}
+.tag.late{color:var(--red)}
+.tag.ok{color:var(--ok)}
+.th{width:44px;height:44px;border-radius:10px;object-fit:cover;cursor:pointer;padding:0;background:var(--line)}
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:8px}
+.kp div{background:var(--pale);border-radius:14px;padding:14px}
+.kp b{font-family:"Space Grotesk",sans-serif;font-size:38px;line-height:1;display:block}
+.kp span{font-size:14px;color:var(--mute)}
+form.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;background:var(--pale);padding:14px;border-radius:14px}
+form.f label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+form.f input,form.f select{min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);padding:0 10px}
+form.f .ck{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:16px;min-height:44px}
+form.f .ck input{width:22px;min-height:22px}
+.panel{background:var(--pale);padding:14px;border-radius:14px;display:grid;gap:10px}
+.panel .code{font-family:"Space Grotesk",sans-serif;font-size:40px;letter-spacing:6px;font-weight:700}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);font-size:15px}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.n{font-family:"Space Grotesk",sans-serif;font-variant-numeric:tabular-nums}
+tr.click{cursor:pointer}
+tr.click:hover td{background:var(--pale)}
+.det td{background:var(--pale)}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--bg);border-radius:99px;padding:2px 4px 2px 10px;margin:2px;font-size:14px}
+.chip button{min-height:28px;padding:0 9px;font-size:13px;background:var(--pale);border-radius:99px}
+.chip button.arm,button.arm{background:var(--red);color:#fff}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.msg{font-size:14px;color:var(--coi);min-height:20px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+</head>
+<body>
+
+<main id="kiosk">
+  <section class="clk">
+    <div class="date" id="kDate"></div>
+    <div class="time num" id="kTime">--:--</div>
+    <div class="count"><div><b class="num" id="cIn">0</b><span>กำลังทำงาน</span></div><div><b class="num" id="cAll">0</b><span>พนักงานทั้งหมด</span></div><div><b class="num" id="cLate">0</b><span>มาสายวันนี้</span></div></div>
+    <div class="hint">แตะชื่อของคุณ หรือสแกนบัตรเพื่อลงเวลา</div>
+    <div class="acts"><button data-act="scan">สแกนบัตร QR</button><button class="adm" data-act="admin">ผู้ดูแล</button></div>
+  </section>
+  <section class="staffwrap">
+    <h2>พนักงาน</h2>
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="kEmpty" hidden>ยังไม่มีรายชื่อพนักงาน กด “ผู้ดูแล” เพื่อเพิ่มพนักงาน</div>
+    <div class="note" id="kNote">กำลังโหลดข้อมูล…</div>
+  </section>
+</main>
+
+<main id="admin" hidden>
+  <header class="abar">
+    <div class="top"><h1>ผู้ดูแลระบบลงเวลา</h1><div class="bar" style="margin:0"><button class="out" data-act="exit">หน้าลงเวลา</button><button class="out" data-act="logout">ออกจากระบบ</button></div></div>
+    <nav class="tabs" id="tabs">
+      <button data-tab="today" class="on">วันนี้</button><button data-tab="report">รายงานรายเดือน</button><button data-tab="staff">พนักงาน</button><button data-tab="line">LINE</button><button data-tab="settings">ตั้งค่า</button>
+    </nav>
+  </header>
+  <div id="ad"></div>
+</main>
+
+<div id="ov" hidden><div class="box" id="box" role="dialog" aria-modal="true"></div></div>
+<input type="file" id="camIn" accept="image/*" capture="user" hidden>
+<input type="file" id="qrIn" accept="image/*" capture="environment" hidden>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true});
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const TZ=7*3600e3; // เวลาไทย
+const dkey=ts=>{const d=new Date(ts+TZ);return d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate())};
+const hm=ts=>{const d=new Date(ts+TZ);return pad(d.getUTCHours())+':'+pad(d.getUTCMinutes())};
+const dur=m=>{m=Math.round(m);return Math.floor(m/60)+' ชม. '+pad(m%60)+' น.'};
+const thDate=k=>{const[y,m,d]=k.split('-').map(Number);return new Date(Date.UTC(y,m-1,d,5)).toLocaleDateString('th-TH',{weekday:'short',day:'numeric',month:'short',timeZone:'Asia/Bangkok'})};
+const photoUrl=id=>id?'/photo/'+encodeURIComponent(id)+'.jpg':'';
+
+/* ---------- API ---------- */
+const tok={dev:localStorage.getItem('clk_dev')||'',adm:localStorage.getItem('clk_adm')||''};
+function setTok(k,v){tok[k]=v||'';if(v)localStorage.setItem('clk_'+k,v);else localStorage.removeItem('clk_'+k)}
+async function api(path,body){
+  const h={};if(tok.dev)h['x-device']=tok.dev;if(tok.adm)h.authorization='Bearer '+tok.adm;
+  if(body!==undefined)h['content-type']='application/json';
+  let r;
+  try{r=await fetch(path,{method:body===undefined?'GET':'POST',headers:h,body:body===undefined?undefined:JSON.stringify(body)})}
+  catch(e){throw Object.assign(new Error('เชื่อมต่ออินเทอร์เน็ตไม่ได้'),{status:0})}
+  const j=await r.json().catch(()=>({}));
+  if(r.status===401&&path.startsWith('/api/admin/')){setTok('adm','');unlocked=false}
+  if(!r.ok)throw Object.assign(new Error(j.error||('ผิดพลาด '+r.status)),{status:r.status,data:j});
+  return j;
+}
+
+const box=$('#box'),ov=$('#ov');
+let S={staff:[],punches:[],settings:{grace:5,requirePhoto:true,qrPin:false},today:dkey(Date.now())};
+let ready=false,needDevice=false,needSetup=false;
+let flow=null,doneT=null,unlocked=false,tab='today';
+let rep={month:dkey(Date.now()).slice(0,7),list:null,open:null};
+
+/* ---------- state ---------- */
+const active=()=>S.staff.filter(s=>s.active).sort((a,b)=>a.name.localeCompare(b.name,'th'));
+function openIn(sid){const r=S.punches.filter(e=>e.sid===sid);const l=r[r.length-1];return l&&l.type==='in'&&Date.now()-l.ts<18*3600e3?l:null}
+async function refresh(){
+  try{
+    const j=await api('/api/state');
+    if(j.setup){needSetup=true;ready=false;$('#kNote').textContent='ยังไม่ได้ตั้งรหัสผ่านผู้ดูแล กด “ผู้ดูแล” เพื่อเริ่มตั้งค่า';renderKiosk();return}
+    needSetup=false;needDevice=false;S=j;ready=true;if(j.admin)unlocked=true;
+    renderAll();
+  }catch(e){
+    if(e.status===401){needDevice=true;ready=false;if(e.data&&!e.data.admin&&tok.adm){setTok('adm','');unlocked=false}
+      $('#kNote').textContent='เครื่องนี้ยังไม่ได้ตั้งเป็นเครื่องลงเวลา กด “ผู้ดูแล” แล้วเข้าสู่ระบบเพื่อตั้งเครื่อง';renderKiosk();return}
+    $('#kNote').textContent=e.message||'โหลดข้อมูลไม่ได้';
+  }
+}
+
+/* ---------- clock + kiosk ---------- */
+function tick(){
+  const n=new Date();
+  $('#kTime').innerHTML=hm(n.getTime())+'<small>'+pad(new Date(n.getTime()+TZ).getUTCSeconds())+'</small>';
+  $('#kDate').textContent=n.toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Bangkok'});
+}
+function renderKiosk(){
+  const list=ready?active():[];const g=$('#grid');const today=dkey(Date.now());
+  g.innerHTML=list.map(s=>{
+    const o=openIn(s.id);
+    const last=S.punches.filter(e=>e.sid===s.id&&e.day===today).pop();
+    const st=o?'เข้างาน '+hm(o.ts):last?'ออกงาน '+hm(last.ts):'ยังไม่ลงเวลา';
+    return `<button class="tile${o?' in':''}" data-sid="${esc(s.id)}"><span class="av">${esc(s.name.trim().charAt(0))}</span><span class="nm">${esc(s.name)}</span><span class="st">${st}</span></button>`}).join('');
+  $('#kEmpty').hidden=!(ready&&!list.length);
+  $('#cAll').textContent=list.length;
+  $('#cIn').textContent=list.filter(s=>openIn(s.id)).length;
+  $('#cLate').textContent=new Set(S.punches.filter(e=>e.day===today&&e.type==='in'&&e.late>0).map(e=>e.sid)).size;
+  if(ready)$('#kNote').textContent='';
+}
+function renderAll(){renderKiosk();if(unlocked&&!$('#admin').hidden&&tab==='today')renderAdmin()}
+
+/* ---------- overlay / flow ---------- */
+function openOv(html){clearTimeout(doneT);box.innerHTML=html;ov.hidden=false}
+function closeOv(){clearTimeout(doneT);ov.hidden=true;box.innerHTML='';flow=null}
+function pinHTML(t,sub){return `<h2>${t}</h2><p class="sub">${sub}</p><div class="dots" id="dots">${'<i></i>'.repeat(4)}</div><div class="pad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join('')}<button class="ghost" data-k="x">ยกเลิก</button><button data-k="0">0</button><button class="ghost" data-k="b" aria-label="ลบ">ลบ</button></div><div class="err" id="perr"></div>`}
+function askPin(t,sub,cb){flow=flow||{};flow.pin='';flow.onPin=cb;openOv(pinHTML(t,sub))}
+function drawDots(){const d=$('#dots');if(!d)return;[...d.children].forEach((i,n)=>i.classList.toggle('on',n<flow.pin.length))}
+function badPin(msg){const d=$('#dots');flow.pin='';drawDots();if(d){d.classList.remove('bad');void d.offsetWidth;d.classList.add('bad')}const p=$('#perr');if(p)p.textContent=msg}
+function msgOv(title,sub){openOv(`<h2>${esc(title)}</h2><p class="sub">${esc(sub)}</p><button data-act="close">ปิด</button>`)}
+
+function startStaff(s,via){
+  if(!ready)return msgOv('ยังลงเวลาไม่ได้','เครื่องนี้ยังไม่ได้ตั้งเป็นเครื่องลงเวลา');
+  flow={s,via};
+  if(via==='qr'&&!S.settings.qrPin)return stepAction();
+  if(!s.hasPin)return msgOv(s.name,'ยังไม่ได้ตั้ง PIN ให้พนักงานคนนี้ ให้ผู้ดูแลตั้งในแท็บพนักงาน');
+  askPin(esc(s.name),'ใส่รหัส PIN 4 หลัก',async p=>{
+    try{await api('/api/pin',{sid:s.id,pin:p});flow.okPin=p;stepAction()}
+    catch(e){if(e.status===429)msgOv('รอสักครู่',e.message);else badPin(e.message)}
+  });
+}
+function stepAction(){
+  const s=flow.s,o=openIn(s.id);
+  openOv(`<h2>${esc(s.name)}</h2><p class="sub">${o?'เข้างานเมื่อ '+hm(o.ts)+' ทำงานมาแล้ว '+dur((Date.now()-o.ts)/60000):'ยังไม่ได้ลงเวลาเข้างาน'}</p>
+  <div class="big2"><button class="${o?'':'pri'}" data-type="in">เข้างาน</button><button class="${o?'pri':''}" data-type="out">ออกงาน</button><button data-act="close">ยกเลิก</button></div>`);
+}
+function stepPhoto(){
+  openOv(`<h2>ถ่ายรูปยืนยัน</h2><p class="sub">${flow.type==='in'?'เข้างาน':'ออกงาน'} · ${esc(flow.s.name)}<br>มองกล้องหน้าแท็บเล็ตแล้วกดถ่าย</p><div class="big2"><button class="pri" data-act="snap">เปิดกล้องถ่ายรูป</button><button data-act="close">ยกเลิก</button></div><div class="err" id="perr"></div>`);
+}
+async function doSave(){
+  openOv(`<h2>กำลังบันทึก…</h2>${flow.photo?`<img class="prev" src="${flow.photo}" alt="">`:''}`);
+  try{
+    const r=await api('/api/punch',{sid:flow.s.id,type:flow.type,pin:flow.okPin||'',via:flow.via,photo:flow.photo||null});
+    const e=r.entry;S.punches.push(e);renderAll();
+    openOv(`<div class="ok num">${hm(e.ts)}</div><h2 style="margin-top:10px">${e.type==='in'?'เข้างานแล้ว':'ออกงานแล้ว'}</h2><p class="sub">${esc(flow.s.name)}</p>${e.late>0?`<div class="late">มาสาย ${e.late} นาที</div>`:''}<button data-act="close" style="margin-top:16px">ตกลง</button>`);
+    doneT=setTimeout(closeOv,4000);
+  }catch(err){
+    openOv(`<h2>บันทึกไม่สำเร็จ</h2><p class="sub">${esc(err.message)}</p><div class="big2"><button class="pri" data-act="retry">ลองอีกครั้ง</button><button data-act="close">ยกเลิก</button></div>`);
+  }
+}
+
+/* ---------- images ---------- */
+function loadImg(f){return new Promise((res,rej)=>{const u=URL.createObjectURL(f);const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('เปิดรูปไม่ได้'));i.src=u})}
+function toCanvas(img,max){const r=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*r);c.height=Math.round(img.naturalHeight*r);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c}
+$('#camIn').addEventListener('change',async ev=>{
+  const f=ev.target.files[0];ev.target.value='';if(!f||!flow)return;
+  try{const img=await loadImg(f);flow.photo=toCanvas(img,720).toDataURL('image/jpeg',.75);doSave()}
+  catch(e){const p=$('#perr');if(p)p.textContent='ถ่ายรูปไม่สำเร็จ ลองอีกครั้ง'}
+});
+
+/* ---------- QR ---------- */
+function badCard(){openOv(`<h2>อ่านบัตรไม่ได้</h2><p class="sub">ถือบัตรให้ QR อยู่กลางภาพ ชัด และไม่ย้อนแสง</p><div class="big2"><button class="pri" data-act="scan">ลองอีกครั้ง</button><button data-act="close">ปิด</button></div>`)}
+function fromCard(text){
+  const id=text&&text.startsWith('CLK:')?text.slice(4):null;const s=id&&active().find(x=>x.id===id);
+  if(!s)return badCard();startStaff(s,'qr');
+}
+// ในแอปแท็บเล็ต (มี window.ClkApp) ใช้กล้องสแกนสด นอกแอปใช้ถ่ายรูปบัตร
+const app=window.ClkApp&&typeof window.ClkApp.scanQr==='function'?window.ClkApp:null;
+let scanPoll=null;
+function scanCard(){
+  if(!ready)return msgOv('ยังลงเวลาไม่ได้','เครื่องนี้ยังไม่ได้ตั้งเป็นเครื่องลงเวลา');
+  if(!app)return $('#qrIn').click();
+  clearInterval(scanPoll);
+  openOv('<h2>เปิดกล้อง…</h2><p class="sub">ยื่นบัตรให้ QR อยู่ในกรอบ</p>');
+  try{app.scanQr('สแกนบัตรลงเวลา')}catch(e){return $('#qrIn').click()}
+  scanPoll=setInterval(()=>{
+    let r;try{r=JSON.parse(app.takeScan())}catch(e){r={status:'none'}}
+    if(r.status==='pending')return;
+    clearInterval(scanPoll);
+    if(r.status==='ok')fromCard(r.text);
+    else if(r.status==='nocamera')openOv(`<h2>ใช้กล้องไม่ได้</h2><p class="sub">อนุญาตให้แอปใช้กล้องในการตั้งค่าของแท็บเล็ต แล้วลองอีกครั้ง</p><div class="big2"><button class="pri" data-act="scan">ลองอีกครั้ง</button><button data-act="close">ปิด</button></div>`);
+    else closeOv();
+  },300);
+}
+$('#qrIn').addEventListener('change',async ev=>{
+  const f=ev.target.files[0];ev.target.value='';if(!f)return;
+  openOv('<h2>กำลังอ่านบัตร…</h2>');
+  try{
+    if(typeof jsQR!=='function')throw 0;
+    const c=toCanvas(await loadImg(f),1000);const d=c.getContext('2d').getImageData(0,0,c.width,c.height);
+    const r=jsQR(d.data,c.width,c.height);fromCard(r&&r.data);
+  }catch(e){badCard()}
+});
+
+/* ---------- admin gate ---------- */
+function pwOv(title,sub,btn,act){openOv(`<h2>${title}</h2><p class="sub">${sub}</p><form id="fPw"><input class="pw" type="password" name="pw" autocomplete="current-password" minlength="6" required placeholder="รหัสผ่าน (อย่างน้อย 6 ตัว)"><div class="big2"><button class="pri" data-pw="${act}">${btn}</button><button type="button" data-act="close">ยกเลิก</button></div><div class="err" id="perr"></div></form>`);setTimeout(()=>{const i=box.querySelector('input');if(i)i.focus()},50)}
+function gate(){
+  if(needSetup)return pwOv('ตั้งรหัสผ่านผู้ดูแล','ครั้งแรก: ตั้งรหัสผ่านสำหรับเข้าหน้าผู้ดูแล จดไว้ให้ดี','ตั้งรหัสผ่าน','setup');
+  if(unlocked&&tok.adm)return showAdmin();
+  pwOv('ผู้ดูแล','ใส่รหัสผ่านผู้ดูแล','เข้าสู่ระบบ','login');
+}
+async function onPw(act,pw){
+  try{
+    const r=await api(act==='setup'?'/api/setup':'/api/login',{password:pw});
+    setTok('adm',r.token);unlocked=true;needSetup=false;closeOv();
+    await refresh().catch(()=>{});showAdmin();
+  }catch(e){const p=$('#perr');if(p)p.textContent=e.message}
+}
+function showAdmin(){$('#kiosk').hidden=true;$('#admin').hidden=false;if(location.hash!=='#admin')location.hash='admin';renderAdmin()}
+function showKiosk(){$('#admin').hidden=true;$('#kiosk').hidden=false;if(location.hash)history.replaceState(null,'',location.pathname+location.search);renderKiosk()}
+function setMsg(t){const m=$('#amsg');if(m)m.textContent=t}
+const staffOpts=()=>active().map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+
+/* ---------- admin pages ---------- */
+function renderAdmin(){
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+  const ad=$('#ad');const today=dkey(Date.now());
+  if(tab==='today'){
+    const list=active();const ents=S.punches.filter(e=>e.day===today);
+    const rows=list.map(s=>{
+      const o=openIn(s.id);
+      const mine=S.punches.filter(e=>e.sid===s.id&&(e.day===today||(o&&e.day===o.day)));
+      const fin=mine.find(e=>e.type==='in'&&e.day===today)||mine.find(e=>e.type==='in');
+      const outs=mine.filter(e=>e.type==='out');const lo=outs[outs.length-1];
+      const late=fin&&fin.late>0?`<span class="tag late">สาย ${fin.late} น.</span>`:'';
+      const ph=mine.filter(e=>e.photo).map(e=>`<img class="th" src="${photoUrl(e.photo)}" data-big="${photoUrl(e.photo)}" data-cap="${esc(s.name+' · '+(e.type==='in'?'เข้า ':'ออก ')+hm(e.ts))}" alt="รูป ${esc(s.name)}">`).join('');
+      return `<div class="row"><span class="who">${esc(s.name)}</span>${o?'<span class="tag in">กำลังทำงาน</span>':fin?'<span class="tag">ออกแล้ว</span>':'<span class="tag">ยังไม่มา</span>'}${late}<span class="t">เข้า <b class="num">${fin?hm(fin.ts):'—'}</b> · ออก <b class="num">${lo?hm(lo.ts):'—'}</b> · กะ <span class="num">${esc(s.shift||'—')}</span></span>${ph}</div>`}).join('');
+    const nIn=list.filter(s=>openIn(s.id)).length;const nLate=new Set(ents.filter(e=>e.type==='in'&&e.late>0).map(e=>e.sid)).size;
+    const came=new Set(ents.filter(e=>e.type==='in').map(e=>e.sid)).size;
+    ad.innerHTML=`<h2>${new Date().toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'long',timeZone:'Asia/Bangkok'})}</h2>
+    <div class="kp"><div><b>${nIn}</b><span>กำลังทำงาน</span></div><div><b>${came}/${list.length}</b><span>มาทำงานวันนี้</span></div><div><b style="color:var(--red)">${nLate}</b><span>มาสาย</span></div></div>
+    <div class="rows">${rows||'<div class="empty">ยังไม่มีพนักงาน ไปที่แท็บ “พนักงาน” เพื่อเพิ่ม</div>'}</div>`;
+  }
+  if(tab==='report'){
+    ad.innerHTML=`<h2>รายงานรายเดือน</h2>
+    <div class="bar"><input type="month" id="rMonth" value="${esc(rep.month)}" style="min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);padding:0 10px"><button data-act="rload">โหลดรายงาน</button><button data-act="csv">คัดลอกเป็น CSV</button></div>
+    <div class="msg" id="amsg"></div><div id="rOut"><p class="note">กำลังโหลด…</p></div>
+    <h3>เพิ่มเวลาที่ลืมลง</h3>
+    <form class="f" id="fMan"><label>พนักงาน<select name="sid" required>${staffOpts()}</select></label><label>วันที่ของกะ<input type="date" name="date" value="${today}" required></label><label>เวลา<input type="time" name="time" required></label><label>ประเภท<select name="type"><option value="in">เข้างาน</option><option value="out">ออกงาน</option></select></label><button class="pri">บันทึก</button></form>
+    <p class="note">ถ้าออกงานหลังเที่ยงคืน ให้เลือกวันที่ของกะ (วันที่เข้างาน) แล้วใส่เวลาออก ระบบจะนับเป็นวันถัดไปให้เอง</p>`;
+    if(rep.list)drawReport();else loadReport();
+  }
+  if(tab==='staff'){
+    const all=[...S.staff].sort((a,b)=>(!a.active)-(!b.active)||a.name.localeCompare(b.name,'th'));
+    ad.innerHTML=`<h2>พนักงาน</h2><div class="msg" id="amsg"></div>
+    <form class="f" id="fStaff"><input type="hidden" name="eid"><label>ชื่อเล่น / ชื่อ<input name="name" required maxlength="40"></label><label>PIN 4 หลัก<input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="เว้นว่าง = ใช้ PIN เดิม"></label><label>เวลาเข้ากะ<input type="time" name="shift" value="09:00"></label><label class="ck"><input type="checkbox" name="active" checked> ยังทำงานอยู่</label><button class="pri" id="sBtn">เพิ่มพนักงาน</button></form>
+    <h3>รายชื่อ (${all.length})</h3>
+    <div class="rows">${all.map(s=>`<div class="row"><span class="who">${esc(s.name)}${s.active?'':' <span class="tag">ลาออกแล้ว</span>'}</span><span class="t">กะ <b class="num">${esc(s.shift||'—')}</b> · PIN ${s.hasPin?'ตั้งแล้ว':'<b style="color:var(--red)">ยังไม่ตั้ง</b>'}</span><button data-edit="${esc(s.id)}">แก้ไข</button><button data-card="${esc(s.id)}">บัตร QR</button></div>`).join('')||'<div class="empty">ยังไม่มีพนักงาน เพิ่มคนแรกจากฟอร์มด้านบน</div>'}</div>`;
+  }
+  if(tab==='line'){ad.innerHTML='<h2>ส่งรูปเข้า LINE</h2><div class="msg" id="amsg"></div><div id="lineOut"><p class="note">กำลังโหลด…</p></div>';loadLine()}
+  if(tab==='settings'){
+    const st=S.settings;
+    ad.innerHTML=`<h2>ตั้งค่า</h2><div class="msg" id="amsg"></div>
+    <form class="f" id="fSet"><label>อนุโลมมาสาย (นาที)<input type="number" name="grace" min="0" max="120" value="${+st.grace||0}"></label><label class="ck"><input type="checkbox" name="requirePhoto" ${st.requirePhoto?'checked':''}> บังคับถ่ายรูปทุกครั้ง</label><label class="ck"><input type="checkbox" name="qrPin" ${st.qrPin?'checked':''}> สแกน QR แล้วต้องใส่ PIN ด้วย</label><button class="pri">บันทึกการตั้งค่า</button></form>
+    <h3>เครื่องลงเวลา</h3>
+    <div class="panel"><div>${tok.dev?'เครื่องนี้ตั้งเป็นเครื่องลงเวลาแล้ว':'เครื่องนี้ยังไม่ได้ตั้งเป็นเครื่องลงเวลา ถ้าเป็นแท็บเล็ตที่ตั้งให้พนักงานลงเวลา กดปุ่มนี้'}</div>${tok.dev?'':'<div><button class="pri" data-act="pair">ตั้งเครื่องนี้เป็นเครื่องลงเวลา</button></div>'}<div id="devOut" class="rows"></div></div>
+    <h3>เปลี่ยนรหัสผ่านผู้ดูแล</h3>
+    <form class="f" id="fAdm"><label>รหัสผ่านใหม่ (อย่างน้อย 6 ตัว)<input type="password" name="p" minlength="6" autocomplete="new-password" required></label><button>เปลี่ยนรหัสผ่าน</button></form>
+    <p class="note">มาสายนับเมื่อเข้างานเกินเวลากะ + เวลาอนุโลม และนับจากเวลาเข้ากะจริง เช่น กะ 09:00 อนุโลม 5 นาที เข้า 09:12 = สาย 12 นาที</p>`;
+    loadDevices();
+  }
+}
+
+async function loadDevices(){
+  const out=$('#devOut');if(!out)return;
+  try{const r=await api('/api/admin/devices');
+    out.innerHTML=r.devices.map(d=>`<div class="row"><span class="who">${esc(d.name)}</span><span class="t">ใช้ล่าสุด ${d.last?new Date(d.last).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'short',timeStyle:'short'}):'—'}</span><button data-revoke="${esc(d.id)}">เลิกใช้เครื่องนี้</button></div>`).join('')||'<p class="note">ยังไม่มีเครื่องลงเวลา</p>';
+  }catch(e){out.innerHTML=`<p class="err">${esc(e.message)}</p>`}
+}
+
+const MODES={all:'ทุกครั้งที่เข้างานและออกงาน',in:'เฉพาะตอนเข้างาน',late:'เฉพาะคนที่มาสาย',off:'ไม่ส่ง'};
+async function loadLine(){
+  const out=$('#lineOut');if(!out)return;
+  try{
+    const L=await api('/api/admin/line');
+    let h='';
+    if(!L.configured)h+=`<div class="panel"><b>ยังไม่ได้ใส่กุญแจ LINE บน Cloudflare</b><div class="note" style="margin:0">ต้องสร้างบัญชี LINE Official Account ของร้าน เปิด Messaging API แล้วใส่ Channel access token และ Channel secret ตามขั้นตอนในคู่มือ</div></div>`;
+    else{
+      h+=`<div class="panel"><div>สถานะ: ${L.linked?`<span class="tag ok">เชื่อมแล้ว (${L.linkedType==='group'?'กลุ่ม LINE':L.linkedType==='room'?'ห้องแชต':'แชตส่วนตัว'})</span>`:'<span class="tag late">ยังไม่ได้เชื่อม</span>'}</div>
+      ${L.code?`<div>ส่งรหัสนี้เข้าแชตของบัญชี LINE ร้าน (หรือในกลุ่มที่มีบัญชีร้านอยู่) ภายใน 30 นาที</div><div class="code">${esc(L.code)}</div><button data-act="lrefresh">เช็กว่าเชื่อมแล้วหรือยัง</button>`:`<div><button class="pri" data-act="lcode">${L.linked?'เปลี่ยนแชตที่รับรูป':'เชื่อม LINE'}</button></div>`}
+      ${L.linked?`<div class="bar" style="margin:0"><button data-act="ltest">ส่งข้อความทดสอบ</button><button data-act="lunlink">เลิกเชื่อม</button></div>`:''}</div>`;
+    }
+    h+=`<h3>ส่งรูปเมื่อไหร่</h3><form class="f" id="fLine"><label>ส่งเข้า LINE<select name="mode">${Object.entries(MODES).map(([k,v])=>`<option value="${k}"${L.mode===k?' selected':''}>${v}</option>`).join('')}</select></label><button class="pri">บันทึก</button></form>
+    <p class="note">LINE แบบฟรีส่งได้ 300 ข้อความต่อเดือน ส่งเข้ากลุ่มนับตามจำนวนคนในกลุ่ม ถ้าพนักงานเยอะ เลือก “เฉพาะตอนเข้างาน” หรือ “เฉพาะคนที่มาสาย” เพื่อประหยัด</p>`;
+    out.innerHTML=h;
+  }catch(e){out.innerHTML=`<p class="err">${esc(e.message)}</p>`}
+}
+
+async function loadReport(){
+  const out=$('#rOut');
+  try{const r=await api('/api/admin/report?month='+encodeURIComponent(rep.month));rep.list=r.punches;if(tab==='report')drawReport()}
+  catch(e){if(out)out.innerHTML=`<p class="err">${esc(e.message)}</p>`}
+}
+function summarize(){
+  const by={};
+  for(const s of S.staff)by[s.id]={s,name:s.name,days:[],mins:0,lateN:0,lateM:0};
+  const byDay={};for(const e of (rep.list||[]))((byDay[e.day]=byDay[e.day]||{})[e.sid]=byDay[e.day][e.sid]||[]).push(e);
+  for(const day in byDay)for(const sid in byDay[day]){
+    const es=byDay[day][sid].sort((a,b)=>a.ts-b.ts);
+    const p=by[sid]||(by[sid]={name:es[0].name,days:[],mins:0,lateN:0,lateM:0});
+    let open=null,mins=0,miss=false,late=0;
+    for(const e of es){if(e.type==='in'){if(open)miss=true;open=e;if(e.late>0)late=Math.max(late,e.late)}else if(open){mins+=(e.ts-open.ts)/60000;open=null}else miss=true}
+    if(open)miss=true;
+    p.days.push({date:day,es,mins,miss,late});p.mins+=mins;if(late){p.lateN++;p.lateM+=late}
+  }
+  return Object.entries(by).map(([id,p])=>({id,...p})).filter(p=>p.days.length||p.s?.active).sort((a,b)=>a.name.localeCompare(b.name,'th'));
+}
+function drawReport(){
+  const out=$('#rOut');if(!out)return;const rows=summarize();
+  out.innerHTML=`<div class="scroll"><table class="stack"><thead><tr><th>ชื่อ</th><th>วันทำงาน</th><th>ชั่วโมงรวม</th><th>มาสาย</th><th>สายรวม</th></tr></thead><tbody>${rows.map(p=>{
+    const det=rep.open===p.id?`<tr class="det"><td colspan="5">${p.days.sort((a,b)=>a.date<b.date?-1:1).map(d=>`<div style="margin:6px 0"><b>${thDate(d.date)}</b> · <span class="num">${dur(d.mins)}</span>${d.miss?' <span class="tag late">เวลาไม่ครบ</span>':''}<br>${d.es.map(e=>`<span class="chip">${e.type==='in'?'เข้า':'ออก'} <b class="num">${hm(e.ts)}</b>${e.late>0?` <span style="color:var(--red)">สาย ${e.late}</span>`:''}${e.src==='manual'?' (แก้มือ)':''}${e.photo?` <img class="th" style="width:28px;height:28px" src="${photoUrl(e.photo)}" data-big="${photoUrl(e.photo)}" data-cap="${esc(p.name+' · '+hm(e.ts))}" alt="">`:''}<button data-del="${esc(e.id)}" aria-label="ลบ">ลบ</button></span>`).join('')}</div>`).join('')||'ไม่มีข้อมูล'}</td></tr>`:'';
+    return `<tr class="click" data-open="${esc(p.id)}"><td><b>${esc(p.name)}</b></td><td class="n">${p.days.length} วัน</td><td class="n">${dur(p.mins)}</td><td class="n" style="${p.lateN?'color:var(--red)':''}">${p.lateN} ครั้ง</td><td class="n">${p.lateM} นาที</td></tr>${det}`}).join('')}</tbody></table></div>
+  <p class="note">แตะชื่อเพื่อดูรายวันและแก้ไข · “เวลาไม่ครบ” คือมีเข้าแต่ไม่มีออก (หรือกลับกัน) ซึ่งไม่นับชั่วโมงของคู่นั้น</p>`;
+}
+function csv(){
+  const L=[['ชื่อ','วันที่','เข้า','ออก','ชั่วโมง','สาย(นาที)']];
+  for(const p of summarize())for(const d of p.days){const i=d.es.find(e=>e.type==='in'),o=[...d.es].reverse().find(e=>e.type==='out');L.push([p.name,d.date,i?hm(i.ts):'',o?hm(o.ts):'',(d.mins/60).toFixed(2),d.late])}
+  return L.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
+}
+function arm(t,label){if(t.classList.contains('arm'))return true;t.classList.add('arm');const old=t.textContent;t.textContent=label;setTimeout(()=>{t.classList.remove('arm');t.textContent=old},3000);return false}
+
+/* ---------- events ---------- */
+document.addEventListener('click',async ev=>{
+  const t=ev.target.closest('button,[data-big],tr[data-open]');if(!t)return;
+  if(t.dataset.pw)return;
+  if(t.dataset.k!==undefined&&flow){
+    const k=t.dataset.k;
+    if(k==='x')return closeOv();
+    if(k==='b')flow.pin=flow.pin.slice(0,-1);else if(flow.pin.length<4)flow.pin+=k;
+    drawDots();if(flow.pin.length===4){const p=flow.pin;flow.onPin(p)}return;
+  }
+  if(t.dataset.sid){const s=S.staff.find(x=>x.id===t.dataset.sid);if(s)startStaff(s,'pin');return}
+  if(t.dataset.type&&flow){flow.type=t.dataset.type;return S.settings.requirePhoto?stepPhoto():doSave()}
+  if(t.dataset.big){openOv(`<img class="bigimg" src="${esc(t.dataset.big)}" alt=""><p class="sub">${esc(t.dataset.cap)}</p><button data-act="close">ปิด</button>`);return}
+  if(t.dataset.tab){tab=t.dataset.tab;if(tab==='report')rep.list=null;renderAdmin();return}
+  if(t.dataset.open){rep.open=rep.open===t.dataset.open?null:t.dataset.open;drawReport();return}
+  if(t.dataset.edit){const s=S.staff.find(x=>x.id===t.dataset.edit);const f=$('#fStaff');if(!s||!f)return;f.elements.eid.value=s.id;f.elements.name.value=s.name;f.elements.pin.value='';f.elements.shift.value=s.shift||'';f.elements.active.checked=s.active;$('#sBtn').textContent='บันทึกการแก้ไข';f.scrollIntoView({behavior:'smooth',block:'center'});f.elements.name.focus();return}
+  if(t.dataset.card){const s=S.staff.find(x=>x.id===t.dataset.card);if(!s)return;openOv(`<h2>${esc(s.name)}</h2><p class="sub">บัตรลงเวลา · แคปหน้าจอแล้วพิมพ์ติดบัตรพนักงาน</p><div id="qr"></div><button data-act="close">ปิด</button>`);if(typeof QRCode==='function')new QRCode($('#qr'),{text:'CLK:'+s.id,width:240,height:240});else $('#qr').textContent='โหลดตัวสร้าง QR ไม่ได้';return}
+  if(t.dataset.del){
+    if(!arm(t,'ยืนยันลบ'))return;
+    try{await api('/api/admin/delete',{id:t.dataset.del});setMsg('ลบแล้ว');await loadReport();refresh()}catch(e){setMsg(e.message)}return;
+  }
+  if(t.dataset.revoke){
+    if(!arm(t,'ยืนยัน'))return;
+    try{await api('/api/admin/device-revoke',{id:t.dataset.revoke});loadDevices()}catch(e){setMsg(e.message)}return;
+  }
+  const a=t.dataset.act;
+  if(a==='close'){clearInterval(scanPoll);closeOv()}
+  if(a==='scan')scanCard();
+  if(a==='snap')$('#camIn').click();
+  if(a==='retry')doSave();
+  if(a==='admin')gate();
+  if(a==='exit')showKiosk();
+  if(a==='logout'){try{await api('/api/logout',{})}catch(e){}setTok('adm','');unlocked=false;showKiosk();refresh()}
+  if(a==='pair'){try{const r=await api('/api/admin/device',{name:'แท็บเล็ตลงเวลา '+new Date().toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok'})});setTok('dev',r.token);await refresh();renderAdmin();setMsg('ตั้งเครื่องนี้เป็นเครื่องลงเวลาแล้ว')}catch(e){setMsg(e.message)}}
+  if(a==='rload'){rep.month=$('#rMonth').value||rep.month;rep.open=null;$('#rOut').innerHTML='<p class="note">กำลังโหลด…</p>';loadReport()}
+  if(a==='csv'){try{await navigator.clipboard.writeText(csv());setMsg('คัดลอกแล้ว วางใน Excel หรือ Google Sheets ได้เลย')}catch(e){setMsg('คัดลอกไม่ได้ในเบราว์เซอร์นี้')}}
+  if(a==='lcode'){try{await api('/api/admin/line-code',{});loadLine()}catch(e){setMsg(e.message)}}
+  if(a==='lrefresh')loadLine();
+  if(a==='ltest'){try{await api('/api/admin/line-test',{});setMsg('ส่งข้อความทดสอบแล้ว เช็กใน LINE')}catch(e){setMsg(e.message)}}
+  if(a==='lunlink'){if(!arm(t,'ยืนยันเลิกเชื่อม'))return;try{await api('/api/admin/line-unlink',{});loadLine()}catch(e){setMsg(e.message)}}
+});
+document.addEventListener('submit',async ev=>{
+  ev.preventDefault();const f=ev.target,fid=f.getAttribute('id');
+  if(fid==='fPw'){const b=f.querySelector('[data-pw]');return onPw(b.dataset.pw,f.elements.pw.value)}
+  try{
+    if(fid==='fStaff'){
+      const name=f.elements.name.value.trim(),pin=f.elements.pin.value.trim();if(!name)return;
+      await api('/api/admin/staff',{id:f.elements.eid.value||null,name,pin,shift:f.elements.shift.value,active:f.elements.active.checked});
+      const was=f.elements.eid.value;f.reset();f.elements.eid.value='';await refresh();renderAdmin();setMsg((was?'แก้ไข ':'เพิ่ม ')+name+' แล้ว');
+    }
+    if(fid==='fSet'){
+      await api('/api/admin/settings',{grace:+f.elements.grace.value||0,requirePhoto:f.elements.requirePhoto.checked,qrPin:f.elements.qrPin.checked});
+      await refresh();setMsg('บันทึกการตั้งค่าแล้ว');
+    }
+    if(fid==='fLine'){await api('/api/admin/settings',{...S.settings,lineMode:f.elements.mode.value});setMsg('บันทึกแล้ว')}
+    if(fid==='fAdm'){const r=await api('/api/admin/password',{password:f.elements.p.value});setTok('adm',r.token);f.reset();setMsg('เปลี่ยนรหัสผ่านแล้ว')}
+    if(fid==='fMan'){
+      await api('/api/admin/manual',{sid:f.elements.sid.value,date:f.elements.date.value,time:f.elements.time.value,type:f.elements.type.value});
+      const s=S.staff.find(x=>x.id===f.elements.sid.value);setMsg('เพิ่มเวลาให้ '+(s?s.name:'')+' แล้ว');
+      if(f.elements.date.value.slice(0,7)!==rep.month){rep.month=f.elements.date.value.slice(0,7);$('#rMonth').value=rep.month}
+      await loadReport();refresh();
+    }
+  }catch(e){setMsg('บันทึกไม่สำเร็จ: '+e.message)}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!ov.hidden)closeOv();if(!ov.hidden&&flow?.onPin&&/^\d$/.test(e.key)&&$('#dots')){flow.pin+=e.key;drawDots();if(flow.pin.length===4)flow.onPin(flow.pin)}});
+addEventListener('hashchange',()=>{if(location.hash==='#admin')gate();else if(!$('#admin').hidden)showKiosk()});
+
+/* ---------- boot ---------- */
+tick();setInterval(tick,1000);
+refresh().then(()=>{if(location.hash==='#admin')gate()});
+setInterval(()=>{if(ov.hidden&&document.visibilityState==='visible')refresh()},20000);
+}
+</script>
+</body>
+</html>

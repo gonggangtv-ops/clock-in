@@ -1,0 +1,49 @@
+plugins {
+    id 'com.android.application'
+}
+
+// เลขรุ่นเพิ่มเองทุกครั้งที่ GitHub สร้างแอปใหม่ → ติดตั้งทับรุ่นเก่าได้เลย
+def run = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+
+android {
+    namespace 'com.edpos.clock'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.edpos.clock"
+        minSdk 26          // Android 8 ขึ้นไป
+        targetSdk 34
+        // repo นี้นับรอบรันจาก 1 ใหม่ จึงบวก 1000 ให้สูงกว่ารุ่น 1.x ที่เคยออกจาก ed-pos-app → ติดตั้งทับได้
+        versionCode 1000 + run
+        versionName "2." + run
+    }
+
+    // ใช้กุญแจเดียวกับแอป MAMA POS
+    signingConfigs {
+        release {
+            storeFile file("../keystore/edpos-release.jks")
+            storePassword "edpos-app"
+            keyAlias "edpos"
+            keyPassword "edpos-app"
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    // ตัวสแกน QR จากกล้องสด (ไม่ต้องใช้ AndroidX)
+    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+}

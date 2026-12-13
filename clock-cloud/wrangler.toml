@@ -1,0 +1,24 @@
+# ระบบลงเวลาเข้างานบน Cloudflare (Workers + Durable Object แบบ SQLite ใช้ได้ในแพ็กเกจฟรี)
+name = "clock-in"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+[[durable_objects.bindings]]
+name = "STORE"
+class_name = "ClockStore"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ClockStore"]
+
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = true
+
+[vars]
+# เวลาไทย UTC+7 (นาที) ใช้ตัดวันและคิดเวลามาสาย
+TZ_OFFSET_MIN = "420"
+
+# ความลับที่ต้องตั้งเอง (ไม่อยู่ในไฟล์นี้):
+#   LINE_CHANNEL_ACCESS_TOKEN, LINE_CHANNEL_SECRET

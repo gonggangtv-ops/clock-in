@@ -1,0 +1,46 @@
+# ระบบลงเวลาบน Cloudflare
+# - เปิด PR: ลองสร้างดูว่าผ่าน (ยังไม่ขึ้นเว็บจริง)
+# - push ขึ้น main หรือกดรันเอง: ขึ้นเว็บจริงบน Cloudflare (ต้องตั้ง secrets ใน GitHub ก่อน ดู clock-cloud/README.md)
+name: Clock-in Cloudflare
+on:
+  push:
+    branches: [main]
+    paths: ['clock-cloud/**', '.github/workflows/clock-cloud.yml']
+  pull_request:
+    paths: ['clock-cloud/**', '.github/workflows/clock-cloud.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: clock-cloud
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      HAS_CF: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+      HAS_LINE: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN != '' && secrets.LINE_CHANNEL_SECRET != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save wrangler@4
+      - name: Check build
+        run: npx wrangler deploy --dry-run --outdir dist
+      - name: Deploy
+        if: github.event_name != 'pull_request' && env.HAS_CF == 'true'
+        run: npx wrangler deploy
+      - name: Set LINE keys
+        if: github.event_name != 'pull_request' && env.HAS_CF == 'true' && env.HAS_LINE == 'true'
+        env:
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_CHANNEL_SECRET: ${{ secrets.LINE_CHANNEL_SECRET }}
+        run: |
+          printf '%s' "$LINE_CHANNEL_ACCESS_TOKEN" | npx wrangler secret put LINE_CHANNEL_ACCESS_TOKEN
+          printf '%s' "$LINE_CHANNEL_SECRET" | npx wrangler secret put LINE_CHANNEL_SECRET
+      - name: Not deployed
+        if: github.event_name != 'pull_request' && env.HAS_CF != 'true'
+        run: echo "::warning::ยังไม่ได้ตั้ง CLOUDFLARE_API_TOKEN ใน GitHub secrets จึงยังไม่ขึ้นเว็บจริง"

@@ -1,0 +1,38 @@
+# สร้างแอปแท็บเล็ต (clock-in.apk) อัตโนมัติทุกครั้งที่มีการอัปเดตโค้ด แล้ววางไว้ที่หน้า Releases
+name: Build APK
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['clock-cloud/**', '**.md']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build
+        run: gradle :clock:assembleRelease --no-daemon --stacktrace
+      - run: cp clock/build/outputs/apk/release/clock-release.apk clock-in.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clock-in
+          path: clock-in.apk
+      # ตอนเปิด PR แค่ลองสร้างแอปดูว่าผ่าน ยังไม่ออกรุ่นใหม่
+      - uses: softprops/action-gh-release@v2
+        if: github.event_name != 'pull_request'
+        with:
+          tag_name: v2.${{ github.run_number }}
+          name: ลงเวลาเข้างาน 2.${{ github.run_number }}
+          body: ดาวน์โหลด clock-in.apk แล้วติดตั้งบนแท็บเล็ต (ติดตั้งทับรุ่นเก่าได้เลย)
+          files: clock-in.apk
+          make_latest: true
