@@ -628,7 +628,7 @@ async function loadLine(){
     <p class="note">LINE แบบฟรีส่งได้ 300 ข้อความต่อเดือน ส่งเข้ากลุ่มนับตามจำนวนคนในกลุ่ม ถ้าพนักงานเยอะ เลือก “เฉพาะตอนเข้างาน” หรือ “เฉพาะคนที่มาสาย” เพื่อประหยัด</p>
     <p class="note">ส่งเป็นข้อความอย่างเดียว (ชื่อ เวลา มาสาย ใบหน้าไม่ตรง) รูปถ่ายดูได้ในแท็บวันนี้และรายงานรายเดือน</p>
     <h3>สรุปใครมา ใครยังไม่มา</h3>
-    <form class="f" id="fSum">${[0,1,2,3].map(i=>`<label>รอบที่ ${i+1}<input type="time" value="${esc(L.summaryTimes[i]||'')}"></label>`).join('')}<label class="ck"><input type="checkbox" name="sp" ${S.settings.summaryPhotos!==false?'checked':''}> แนบรูปคนที่มาแล้วในสรุป</label><button class="pri">บันทึกเวลาส่งสรุป</button></form>
+    <form class="f" id="fSum">${[0,1,2,3].map(i=>`<label>รอบที่ ${i+1}<input type="time" value="${esc(L.summaryTimes[i]||'')}"></label>`).join('')}<label class="ck"><input type="checkbox" name="sp" ${S.settings.summaryPhotos!==false?'checked':''}> ส่งสรุปเป็นการ์ดสวยๆ (มีรูปคนที่มาแล้ว)</label><button class="pri">บันทึกเวลาส่งสรุป</button></form>
     <p class="note">ส่งสรุปเข้า LINE ทุกวันตามเวลาที่ตั้ง (เว้นว่างทุกช่อง = ไม่ส่ง) แยกเป็น ยังไม่มา · มาแล้ว · ยังไม่ถึงเวลากะ · หยุด/ลา ${L.summaryNext?`· รอบถัดไป <b class="num">${hm(L.summaryNext)}</b> น.`:''} วันที่ตั้งเป็น “ร้านปิด” ในแท็บวันหยุดจะไม่ส่ง</p>
     <div class="bar">${L.linked?'<button data-act="sumsend">ส่งสรุปตอนนี้</button>':''}<button data-act="sumview">ดูตัวอย่างข้อความ</button></div><div id="sumOut"></div>`;
     out.innerHTML=h;
@@ -857,7 +857,7 @@ document.addEventListener('click',async ev=>{
   if(a==='oload'){offs.month=$('#oMonth').value||offs.month;offs.list=null;$('#oOut').innerHTML='<p class="note">กำลังโหลด…</p>';loadOffs()}
   if(a==='bload'){const r=$('#bRange').value;bon.range=r;if(r==='c'){bon.from=$('#bFrom').value;bon.to=$('#bTo').value}else bon.from='';bon.open=null;$('#bOut').innerHTML='<p class="note">กำลังคำนวณ…</p>';loadBonus()}
   if(a==='bcsv'){try{await navigator.clipboard.writeText(bonusCsv());setMsg('คัดลอกแล้ว วางใน Excel หรือ Google Sheets ได้เลย')}catch(e){setMsg('คัดลอกไม่ได้ในเบราว์เซอร์นี้')}}
-  if(a==='sumview'){const o=$('#sumOut');try{const r=await api('/api/admin/summary');sumText=r.text+(r.cards?`\n\n+ การ์ดรูปคนที่มาแล้ว ${r.cards} ใบ`:'');if(o)o.innerHTML=`<pre class="sum">${esc(sumText)}</pre>`}catch(e){setMsg(e.message)}}
+  if(a==='sumview'){const o=$('#sumOut');try{const r=await api('/api/admin/summary');sumText=r.text+(r.card?'\n\n(ใน LINE จะส่งเป็นการ์ดพร้อมรูป)':'');if(o)o.innerHTML=`<pre class="sum">${esc(sumText)}</pre>`}catch(e){setMsg(e.message)}}
   if(a==='sumsend'){try{await api('/api/admin/summary-send',{});setMsg('ส่งสรุปเข้า LINE แล้ว')}catch(e){setMsg(e.message)}}
   if(a==='sdelall'){if(!arm(t,'ยืนยันอีกครั้ง'))return;try{await api('/api/admin/staff-delete',{id:t.dataset.id,withHistory:true});closeOv();await refresh();renderAdmin();setMsg('ลบแล้ว')}catch(e){setMsg(e.message);closeOv()}}
   if(a==='close'){clearInterval(scanPoll);closeOv()}

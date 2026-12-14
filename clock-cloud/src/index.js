@@ -569,7 +569,7 @@ class Clock {
     }
     if (path === 'summary' && method === 'GET') {
       const messages = await this.summaryMessages(Date.now());
-      return { text: messages[0].text, cards: messages.slice(1).reduce((n, m) => n + m.contents.contents.length, 0), messages };
+      return { text: await this.summaryText(Date.now()), card: messages[0].type === 'flex', messages };
     }
     if (path === 'summary-send' && method === 'POST') {
       await this.linePush(await this.summaryMessages(Date.now()));
@@ -699,65 +699,111 @@ class Clock {
     const [y, m, d] = day.split('-').map(Number);
     return `${TH_DAY[this.weekday(day)]} ${d} ${TH_MON[m - 1]} ${y + 543}`;
   }
-  // ข้อความสรุป + การ์ดรูปคนที่มาแล้ว (Flex carousel ละ 12 ใบ) ส่งในคำขอเดียว LINE นับเป็น 1 ข้อความต่อผู้รับ
-  async summaryMessages(now) {
-    const messages = [{ type: 'text', text: await this.summaryText(now) }];
-    const origin = this.cfg('origin');
-    if (!this.settings().summaryPhotos || !origin) return messages;
-    const today = this.dayOf(now);
-    const ins = await this.all("SELECT p.sid, p.name, p.ts, p.late, p.photo FROM punches p JOIN staff s ON s.id=p.sid WHERE p.day=? AND p.type='in' ORDER BY p.ts", today);
-    const seen = new Set();
-    const bubbles = [];
-    for (const e of ins) {
-      if (seen.has(e.sid)) continue;
-      seen.add(e.sid);
-      const body = [
-        { type: 'text', text: String(e.name || '-').slice(0, 40), weight: 'bold', size: 'md', wrap: true },
-        { type: 'text', text: `มา ${this.hm(e.ts)} น.`, size: 'sm', color: '#555555' },
-      ];
-      if (e.late > 0) body.push({ type: 'text', text: `สาย ${e.late} นาที`, size: 'sm', color: '#C1121F', weight: 'bold' });
-      const b = { type: 'bubble', size: 'kilo', body: { type: 'box', layout: 'vertical', spacing: 'xs', contents: body } };
-      if (e.photo) {
-        const u = `${origin}/photo/${encodeURIComponent(e.photo)}.jpg`;
-        b.hero = { type: 'image', url: u, size: 'full', aspectRatio: '3:4', aspectMode: 'cover', action: { type: 'uri', uri: u } };
-      }
-      bubbles.push(b);
-    }
-    for (let i = 0; i < bubbles.length && messages.length < 5; i += 12) {
-      messages.push({ type: 'flex', altText: `รูปเข้างาน ${bubbles.length} คน`, contents: { type: 'carousel', contents: bubbles.slice(i, i + 12) } });
-    }
-    return messages;
-  }
-  async summaryText(now) {
+  // ข้อมูลสรุปของวันนี้ ใช้ทั้งข้อความและการ์ด
+  async summaryData(now) {
     const today = this.dayOf(now);
     const offs = await this.offsMap(today, today);
-    if (offs.get('*|' + today) === 'off') return `สรุปการเข้างาน ${this.thDateText(today)}\nวันนี้ร้านปิด`;
-    const es = (await this.all('SELECT sid,type,ts,late,face FROM punches WHERE day=? ORDER BY ts', today));
-    const came = [], wait = [], notYet = [], away = [], extra = [], faceBad = [];
+    const d = { today, now, closed: offs.get('*|' + today) === 'off', came: [], wait: [], notYet: [], away: [], extra: [], faceBad: [] };
+    if (d.closed) return d;
+    const es = await this.all('SELECT sid,type,ts,late,face,photo FROM punches WHERE day=? ORDER BY ts', today);
     for (const s of (await this.all('SELECT * FROM staff WHERE active=1')).sort((a, b) => a.name.localeCompare(b.name, 'th'))) {
       const mine = es.filter(e => e.sid === s.id);
       const fin = mine.find(e => e.type === 'in');
       const kind = this.dayKind(s, today, offs);
-      if (mine.some(e => e.face === 'mismatch')) faceBad.push(s.name);
-      if (fin) {
-        const t = `${s.name} ${this.hm(fin.ts)}${fin.late > 0 ? ` (สาย ${fin.late} น.)` : ''}`;
-        (kind === 'work' ? came : extra).push(t);
-      } else if (kind === 'work') {
-        if (s.shift && isHm(s.shift) && this.localTs(today, s.shift) > now) notYet.push(`${s.name} (กะ ${s.shift})`);
-        else wait.push(s.shift ? `${s.name} (กะ ${s.shift})` : s.name);
-      } else away.push(`${s.name} (${kind === 'leave' ? 'ลา' : 'หยุด'})`);
+      if (mine.some(e => e.face === 'mismatch')) d.faceBad.push(s.name);
+      if (fin) (kind === 'work' ? d.came : d.extra).push({ name: s.name, ts: fin.ts, late: fin.late || 0, photo: fin.photo });
+      else if (kind === 'work') {
+        const r = { name: s.name, shift: s.shift || '' };
+        (s.shift && isHm(s.shift) && this.localTs(today, s.shift) > now ? d.notYet : d.wait).push(r);
+      } else d.away.push({ name: s.name, kind: kind === 'leave' ? 'ลา' : 'หยุด' });
     }
-    const total = came.length + wait.length + notYet.length;
-    const lines = [`สรุปการเข้างาน ${this.thDateText(today)} เวลา ${this.hm(now)} น.`, `มาแล้ว ${came.length}/${total} คน`];
+    d.came.sort((a, b) => a.ts - b.ts);
+    return d;
+  }
+  async summaryText(now) { return this.summaryTextFrom(await this.summaryData(now)); }
+  summaryTextFrom(d) {
+    if (d.closed) return `สรุปการเข้างาน ${this.thDateText(d.today)}\nวันนี้ร้านปิด`;
+    const total = d.came.length + d.wait.length + d.notYet.length;
+    const lines = [`สรุปการเข้างาน ${this.thDateText(d.today)} เวลา ${this.hm(d.now)} น.`, `มาแล้ว ${d.came.length}/${total} คน`];
     const sec = (title, list) => { if (list.length) lines.push('', `${title} (${list.length})`, ...list.map(x => '- ' + x)); };
-    sec('ยังไม่มา', wait);
-    sec('มาแล้ว', came);
-    sec('ยังไม่ถึงเวลากะ', notYet);
-    sec('หยุด / ลา', away);
-    sec('มาทำงานในวันหยุด', extra);
-    sec('ใบหน้าไม่ตรง ควรตรวจสอบ', faceBad);
+    const cameT = e => `${e.name} ${this.hm(e.ts)}${e.late > 0 ? ` (สาย ${e.late} น.)` : ''}`;
+    sec('ยังไม่มา', d.wait.map(x => x.shift ? `${x.name} (กะ ${x.shift})` : x.name));
+    sec('มาแล้ว', d.came.map(cameT));
+    sec('ยังไม่ถึงเวลากะ', d.notYet.map(x => `${x.name} (กะ ${x.shift})`));
+    sec('หยุด / ลา', d.away.map(x => `${x.name} (${x.kind})`));
+    sec('มาทำงานในวันหยุด', d.extra.map(cameT));
+    sec('ใบหน้าไม่ตรง ควรตรวจสอบ', d.faceBad);
     return lines.join('\n');
   }
+
+  // สรุปเป็นการ์ดเดียว (Flex bubble) มีรูปวงกลมของคนที่มาแล้ว ส่งครั้งเดียว LINE นับ 1 ข้อความต่อผู้รับ
+  async summaryMessages(now) {
+    const d = await this.summaryData(now);
+    const text = this.summaryTextFrom(d);
+    const origin = this.cfg('origin');
+    if (!this.settings().summaryPhotos || !origin) return [{ type: 'text', text }];
+    return [{ type: 'flex', altText: text.slice(0, 380), contents: this.summaryCard(d, origin) }];
+  }
+  summaryCard(d, origin) {
+    const BLUE = '#1240E0', RED = '#C1121F', INK = '#111827', MUTE = '#6B7280', PALE = '#EEF2FF';
+    const T = (text, o = {}) => ({ type: 'text', text: String(text || '-').slice(0, 300), ...o });
+    const stat = (n, label, color = '#FFFFFF') => ({ type: 'box', layout: 'vertical', flex: 1, contents: [
+      T(String(n), { size: 'xxl', weight: 'bold', color }), T(label, { size: 'xs', color: '#C9D4FF' })] });
+    const header = { type: 'box', layout: 'vertical', backgroundColor: BLUE, paddingAll: '18px', contents: [
+      T('สรุปการเข้างาน', { color: '#FFFFFF', weight: 'bold', size: 'lg' }),
+      T(`${this.thDateText(d.today)} · ${this.hm(d.now)} น.`, { color: '#C9D4FF', size: 'sm' }),
+    ] };
+    if (d.closed) {
+      header.contents.push(T('วันนี้ร้านปิด', { color: '#FFFFFF', size: 'md', margin: 'lg', weight: 'bold' }));
+      return { type: 'bubble', size: 'mega', header, body: { type: 'box', layout: 'vertical', contents: [T('ไม่มีการลงเวลา', { color: MUTE, size: 'sm' })] } };
+    }
+    const lateN = d.came.filter(e => e.late > 0).length;
+    header.contents.push({ type: 'box', layout: 'horizontal', margin: 'lg', contents: [
+      stat(`${d.came.length}/${d.came.length + d.wait.length + d.notYet.length}`, 'มาแล้ว'),
+      stat(lateN, 'มาสาย', lateN ? '#FFD1D6' : '#FFFFFF'),
+      stat(d.wait.length, 'ยังไม่มา', d.wait.length ? '#FFD1D6' : '#FFFFFF'),
+    ] });
+    const photoUrl = e => `${origin}/photo/${encodeURIComponent(e.photo)}.jpg`;
+    const avatar = e => e.photo
+      ? { type: 'box', layout: 'vertical', width: '44px', height: '44px', cornerRadius: '22px', flex: 0,
+          contents: [{ type: 'image', url: photoUrl(e), size: 'full', aspectMode: 'cover', aspectRatio: '1:1' }] }
+      : { type: 'box', layout: 'vertical', width: '44px', height: '44px', cornerRadius: '22px', flex: 0, backgroundColor: PALE, justifyContent: 'center',
+          contents: [T(String(e.name || '?').trim().charAt(0) || '?', { align: 'center', color: BLUE, weight: 'bold' })] };
+    const badge = (t, fg, bg) => ({ type: 'box', layout: 'vertical', flex: 0, backgroundColor: bg, cornerRadius: '12px',
+      paddingStart: '8px', paddingEnd: '8px', paddingTop: '2px', paddingBottom: '2px', contents: [T(t, { size: 'xxs', color: fg, weight: 'bold' })] });
+    const row = e => {
+      const r = { type: 'box', layout: 'horizontal', spacing: 'md', alignItems: 'center', contents: [avatar(e),
+        { type: 'box', layout: 'vertical', flex: 1, contents: [T(e.name, { weight: 'bold', size: 'sm', color: INK }), T(`มา ${this.hm(e.ts)} น.`, { size: 'xs', color: MUTE })] }] };
+      if (e.late > 0) r.contents.push(badge(`สาย ${e.late} น.`, RED, '#FDE8EA'));
+      if (e.photo) r.action = { type: 'uri', label: 'ดูรูป', uri: photoUrl(e) };
+      return r;
+    };
+    const title = (t, color = INK) => T(t, { weight: 'bold', size: 'sm', color, margin: 'lg' });
+    const body = [];
+    if (d.wait.length) {
+      body.push(title(`ยังไม่มา (${d.wait.length})`, RED));
+      body.push(T(d.wait.map(x => x.shift ? `${x.name} (กะ ${x.shift})` : x.name).join(' · '), { size: 'sm', color: INK, wrap: true }));
+    }
+    body.push(title(`มาแล้ว (${d.came.length})`, BLUE));
+    if (d.came.length) {
+      const show = d.came.slice(0, 20);
+      body.push({ type: 'box', layout: 'vertical', spacing: 'md', margin: 'md', contents: show.map(row) });
+      if (d.came.length > show.length) body.push(T(`และอีก ${d.came.length - show.length} คน`, { size: 'xs', color: MUTE }));
+    } else body.push(T('ยังไม่มีใครลงเวลา', { size: 'sm', color: MUTE }));
+    const line = (t, list) => { if (list.length) { body.push(title(`${t} (${list.length})`, MUTE)); body.push(T(list.join(' · '), { size: 'sm', color: INK, wrap: true })); } };
+    line('ยังไม่ถึงเวลากะ', d.notYet.map(x => `${x.name} (${x.shift})`));
+    line('หยุด / ลา', d.away.map(x => `${x.name} (${x.kind})`));
+    line('มาทำงานในวันหยุด', d.extra.map(x => `${x.name} ${this.hm(x.ts)}`));
+    if (d.faceBad.length) { body.push(title(`ใบหน้าไม่ตรง ควรตรวจสอบ (${d.faceBad.length})`, RED)); body.push(T(d.faceBad.join(' · '), { size: 'sm', color: RED, wrap: true })); }
+    body[0].margin = 'none';
+    return {
+      type: 'bubble', size: 'mega', header,
+      body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '18px', contents: body },
+      footer: { type: 'box', layout: 'vertical', paddingAll: '12px', contents: [
+        { type: 'button', style: 'primary', color: BLUE, height: 'sm', action: { type: 'uri', label: 'ดูรูปทั้งหมด', uri: `${origin}/#admin` } }] },
+    };
+  }
+
   nextSummary(now) {
     let next = null;
     for (const day of [this.dayOf(now), this.dayOf(now + 864e5)]) {
