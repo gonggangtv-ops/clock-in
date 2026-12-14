@@ -351,7 +351,7 @@ async function doSave(){
     const r=await api('/api/punch',{sid:flow.s.id,type:flow.type,pin:flow.okPin||'',via:flow.via,photo:flow.photo||null,face:flow.face||null});
     const e=r.entry;S.punches.push(e);renderAll();
     openOv(`${flow.photo?`<img class="donepic" src="${flow.photo}" alt="">`:''}<div class="ok num">${hm(e.ts)}</div><h2 style="margin-top:10px">${esc(flow.s.name)} ${e.type==='in'?'เข้างานแล้ว':'ออกงานแล้ว'}</h2>${e.late>0?`<div class="late">มาสาย ${e.late} นาที</div>`:''}<button data-act="close" style="margin-top:16px">ตกลง</button>`);
-    say(`${flow.s.name} ${e.type==='in'?'ลงเวลาเข้างาน':'ลงเวลาออกงาน'}เรียบร้อยแล้ว`);
+    say(flow.via==='face'?`${e.type==='in'?'ลงเวลาเข้างาน':'ลงเวลาออกงาน'}เรียบร้อยแล้ว`:`${flow.s.name} ${e.type==='in'?'ลงเวลาเข้างาน':'ลงเวลาออกงาน'}เรียบร้อยแล้ว`);
     doneT=setTimeout(closeOv,4000);
   }catch(err){
     if(err.status===409)return msgOv(flow.s.name,err.message);
@@ -472,7 +472,8 @@ async function scanFace(){
   const small=r.c.width>720||r.c.height>720?toCanvas(r.c,720):r.c;
   flow={s,via:'face',face:{d:r.d},photo:small.toDataURL('image/jpeg',.75)};
   const o=useOut()?openIn(s.id):null;
-  openOv(`<img class="donepic" src="${flow.photo}" alt=""><h2>สวัสดี ${esc(s.name)}</h2><p class="sub">${useOut()?(o?'เข้างานเมื่อ '+hm(o.ts):'ยังไม่ได้ลงเวลาเข้างาน'):'กดยืนยันเพื่อลงเวลาเข้างาน'}</p>
+  say(`สวัสดี ${s.name}`);
+  openOv(`<img class="donepic" src="${flow.photo}" alt=""><h2 style="font-size:40px">สวัสดี ${esc(s.name)}</h2><p class="sub">${useOut()?(o?'เข้างานเมื่อ '+hm(o.ts):'ยังไม่ได้ลงเวลาเข้างาน'):'ถ้าไม่ใช่คุณ กด “ไม่ใช่ฉัน” ภายใน 3 วินาที'}</p>
   <div class="big2">${useOut()?`<button class="${o?'':'pri'}" data-type="in">เข้างาน</button><button class="${o?'pri':''}" data-type="out">ออกงาน</button>`:'<button class="pri" data-type="in" id="autoIn">ยืนยันลงเวลาเข้างาน (3)</button>'}<button data-act="close">ไม่ใช่ฉัน</button></div>`);
   // ลงเวลาเข้างานอย่างเดียว: นับถอยหลัง 3 วินาทีแล้วบันทึกเอง ถ้าไม่ใช่ตัวเองกด "ไม่ใช่ฉัน"
   if(!useOut()){
