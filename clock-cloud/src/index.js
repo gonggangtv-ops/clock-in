@@ -117,6 +117,7 @@ class Clock {
       photoDays: +this.cfg('photoDays', '90') || 0,
       qrPin: this.cfg('qrPin', '0') === '1',
       lineMode: this.cfg('lineMode', 'all'),
+      summaryPhotos: this.cfg('summaryPhotos', '1') === '1',
       faceMode: this.cfg('faceMode', 'flag'),
       faceLevel: this.cfg('faceLevel', 'normal'),
       summaryTimes: this.summaryTimes(),
@@ -208,6 +209,8 @@ class Clock {
     const p = url.pathname;
     try {
       await this.init();
+      // จำที่อยู่เว็บไว้ใช้ทำลิงก์รูปตอนส่งสรุปจาก Cron (ซึ่งไม่มีคำขอจากเบราว์เซอร์)
+      if (url.protocol === 'https:' && this.cfg('origin') !== url.origin) await this.setCfg('origin', url.origin);
       if (p.startsWith('/photo/')) return await this.photo(p);
       if (p === '/line/webhook' && req.method === 'POST') return await this.lineWebhook(req);
 
@@ -480,6 +483,7 @@ class Clock {
       if ('photoDays' in body) await this.setCfg('photoDays', Math.max(0, Math.min(3650, Math.round(+body.photoDays || 0))));
       if ('qrPin' in body) await this.setCfg('qrPin', body.qrPin ? '1' : '0');
       if (['all', 'in', 'late', 'off'].includes(body.lineMode)) await this.setCfg('lineMode', body.lineMode);
+      if ('summaryPhotos' in body) await this.setCfg('summaryPhotos', body.summaryPhotos ? '1' : '0');
       if (['off', 'flag', 'block'].includes(body.faceMode)) await this.setCfg('faceMode', body.faceMode);
       if (['normal', 'strict', 'loose'].includes(body.faceLevel)) await this.setCfg('faceLevel', body.faceLevel);
       if (Array.isArray(body.summaryTimes)) {
@@ -561,9 +565,12 @@ class Clock {
       await this.linePush([{ type: 'text', text: 'ทดสอบจากระบบลงเวลาเข้างาน ส่งเข้า LINE ได้แล้ว' }]);
       return { ok: true };
     }
-    if (path === 'summary' && method === 'GET') return { text: await this.summaryText(Date.now()) };
+    if (path === 'summary' && method === 'GET') {
+      const messages = await this.summaryMessages(Date.now());
+      return { text: messages[0].text, cards: messages.slice(1).reduce((n, m) => n + m.contents.contents.length, 0), messages };
+    }
     if (path === 'summary-send' && method === 'POST') {
-      await this.linePush([{ type: 'text', text: await this.summaryText(Date.now()) }]);
+      await this.linePush(await this.summaryMessages(Date.now()));
       return { ok: true };
     }
 
@@ -690,6 +697,35 @@ class Clock {
     const [y, m, d] = day.split('-').map(Number);
     return `${TH_DAY[this.weekday(day)]} ${d} ${TH_MON[m - 1]} ${y + 543}`;
   }
+  // ข้อความสรุป + การ์ดรูปคนที่มาแล้ว (Flex carousel ละ 12 ใบ) ส่งในคำขอเดียว LINE นับเป็น 1 ข้อความต่อผู้รับ
+  async summaryMessages(now) {
+    const messages = [{ type: 'text', text: await this.summaryText(now) }];
+    const origin = this.cfg('origin');
+    if (!this.settings().summaryPhotos || !origin) return messages;
+    const today = this.dayOf(now);
+    const ins = await this.all("SELECT p.sid, p.name, p.ts, p.late, p.photo FROM punches p JOIN staff s ON s.id=p.sid WHERE p.day=? AND p.type='in' ORDER BY p.ts", today);
+    const seen = new Set();
+    const bubbles = [];
+    for (const e of ins) {
+      if (seen.has(e.sid)) continue;
+      seen.add(e.sid);
+      const body = [
+        { type: 'text', text: String(e.name || '-').slice(0, 40), weight: 'bold', size: 'md', wrap: true },
+        { type: 'text', text: `มา ${this.hm(e.ts)} น.`, size: 'sm', color: '#555555' },
+      ];
+      if (e.late > 0) body.push({ type: 'text', text: `สาย ${e.late} นาที`, size: 'sm', color: '#C1121F', weight: 'bold' });
+      const b = { type: 'bubble', size: 'kilo', body: { type: 'box', layout: 'vertical', spacing: 'xs', contents: body } };
+      if (e.photo) {
+        const u = `${origin}/photo/${encodeURIComponent(e.photo)}.jpg`;
+        b.hero = { type: 'image', url: u, size: 'full', aspectRatio: '3:4', aspectMode: 'cover', action: { type: 'uri', uri: u } };
+      }
+      bubbles.push(b);
+    }
+    for (let i = 0; i < bubbles.length && messages.length < 5; i += 12) {
+      messages.push({ type: 'flex', altText: `รูปเข้างาน ${bubbles.length} คน`, contents: { type: 'carousel', contents: bubbles.slice(i, i + 12) } });
+    }
+    return messages;
+  }
   async summaryText(now) {
     const today = this.dayOf(now);
     const offs = await this.offsMap(today, today);
@@ -752,7 +788,7 @@ class Clock {
     if (!due || now - due.ts > 30 * 60000 || this.cfg('lastSummary') === today + ' ' + due.t) return;
     await this.setCfg('lastSummary', today + ' ' + due.t);
     if (this.env.LINE_CHANNEL_ACCESS_TOKEN && this.cfg('lineTo')) {
-      try { await this.linePush([{ type: 'text', text: await this.summaryText(now) }]); } catch (e) { console.error('summary', e); }
+      try { await this.linePush(await this.summaryMessages(now)); } catch (e) { console.error('summary', e); }
     }
   }
 
