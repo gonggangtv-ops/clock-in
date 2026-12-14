@@ -14,6 +14,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
+import android.speech.tts.TextToSpeech;
 import android.view.MotionEvent;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
@@ -36,6 +37,7 @@ import com.google.zxing.integration.android.IntentResult;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.util.Locale;
 
 /**
  * แอปลงเวลาเข้างานบนแท็บเล็ต: เปิดหน้าระบบลงเวลา (บน Cloudflare) เต็มจอ
@@ -56,6 +58,10 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
+    // เสียงพูดภาษาไทยตอนลงเวลาสำเร็จ
+    private TextToSpeech tts;
+    private volatile boolean ttsReady;
+
     // ผลสแกนล่าสุด หน้าเว็บมารับด้วย ClkApp.takeScan()
     private final Object scanLock = new Object();
     private String scanStatus = "none";
@@ -72,6 +78,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        tts = new TextToSpeech(this, status -> {
+            if (status != TextToSpeech.SUCCESS || tts == null) return;
+            int r = tts.setLanguage(new Locale("th", "TH"));
+            ttsReady = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED;
+        });
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
@@ -117,6 +128,12 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         CookieManager.getInstance().flush();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (tts != null) { tts.stop(); tts.shutdown(); tts = null; }
+        super.onDestroy();
     }
 
     @Override
@@ -214,6 +231,13 @@ public class MainActivity extends Activity {
     class Bridge {
         @JavascriptInterface public boolean isApp() { return true; }
         @JavascriptInterface public boolean liveCam() { return true; }
+        // พูดข้อความ (ภาษาไทย) คืน false ถ้าเครื่องไม่มีเสียงภาษาไทย ให้หน้าเว็บลองวิธีอื่น
+        @JavascriptInterface public boolean speak(String text) {
+            if (!ttsReady || tts == null || text == null) return false;
+            final String t = text.length() > 200 ? text.substring(0, 200) : text;
+            ui.post(() -> { if (tts != null) tts.speak(t, TextToSpeech.QUEUE_FLUSH, null, "clk"); });
+            return true;
+        }
 
         @JavascriptInterface public void scanQr(String prompt) {
             ui.post(() -> startScan(prompt));

@@ -316,6 +316,13 @@ function pinHTML(t,sub){return `<h2>${t}</h2><p class="sub">${sub}</p><div class
 function askPin(t,sub,cb){flow=flow||{};flow.pin='';flow.onPin=cb;openOv(pinHTML(t,sub))}
 function drawDots(){const d=$('#dots');if(!d)return;[...d.children].forEach((i,n)=>i.classList.toggle('on',n<flow.pin.length))}
 function badPin(msg){const d=$('#dots');flow.pin='';drawDots();if(d){d.classList.remove('bad');void d.offsetWidth;d.classList.add('bad')}const p=$('#perr');if(p)p.textContent=msg}
+/* ---------- เสียงพูด ---------- */
+// แอปแท็บเล็ตใช้เสียงไทยของเครื่อง (TextToSpeech) เบราว์เซอร์ใช้ speechSynthesis
+function say(t){
+  if(S.settings&&S.settings.voice===false)return;
+  try{if(window.ClkApp&&typeof window.ClkApp.speak==='function'&&window.ClkApp.speak(t))return}catch(e){}
+  try{const ss=window.speechSynthesis;if(!ss)return;ss.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='th-TH';const v=ss.getVoices().find(v=>/^th/i.test(v.lang));if(v)u.voice=v;ss.speak(u)}catch(e){}
+}
 function msgOv(title,sub){openOv(`<h2>${esc(title)}</h2><p class="sub">${esc(sub)}</p><button data-act="close">ปิด</button>`)}
 
 function startStaff(s,via){
@@ -344,6 +351,7 @@ async function doSave(){
     const r=await api('/api/punch',{sid:flow.s.id,type:flow.type,pin:flow.okPin||'',via:flow.via,photo:flow.photo||null,face:flow.face||null});
     const e=r.entry;S.punches.push(e);renderAll();
     openOv(`${flow.photo?`<img class="donepic" src="${flow.photo}" alt="">`:''}<div class="ok num">${hm(e.ts)}</div><h2 style="margin-top:10px">${esc(flow.s.name)} ${e.type==='in'?'เข้างานแล้ว':'ออกงานแล้ว'}</h2>${e.late>0?`<div class="late">มาสาย ${e.late} นาที</div>`:''}<button data-act="close" style="margin-top:16px">ตกลง</button>`);
+    say(`${flow.s.name} ${e.type==='in'?'ลงเวลาเข้างาน':'ลงเวลาออกงาน'}เรียบร้อยแล้ว`);
     doneT=setTimeout(closeOv,4000);
   }catch(err){
     if(err.status===409)return msgOv(flow.s.name,err.message);
@@ -460,12 +468,20 @@ async function scanFace(){
   catch(e){return msgOv('เปิดกล้องไม่ได้','อนุญาตให้ใช้กล้อง แล้วลองอีกครั้ง หรือใช้ PIN / บัตร')}
   if(!r)return closeOv();
   const s=S.staff.find(x=>x.id===r.sid);if(!s)return msgOv('ไม่พบพนักงาน','ลองใหม่อีกครั้ง');
-  if(!useOut()){const c=cameToday(s.id);if(c)return msgOv(s.name,'ลงเวลาเข้างานวันนี้แล้ว เมื่อ '+hm(c.ts)+' น.')}
+  if(!useOut()){const c=cameToday(s.id);if(c){say(`${s.name} ลงเวลาไปแล้ว`);return msgOv(s.name,'ลงเวลาเข้างานวันนี้แล้ว เมื่อ '+hm(c.ts)+' น.')}}
   const small=r.c.width>720||r.c.height>720?toCanvas(r.c,720):r.c;
   flow={s,via:'face',face:{d:r.d},photo:small.toDataURL('image/jpeg',.75)};
   const o=useOut()?openIn(s.id):null;
   openOv(`<img class="donepic" src="${flow.photo}" alt=""><h2>สวัสดี ${esc(s.name)}</h2><p class="sub">${useOut()?(o?'เข้างานเมื่อ '+hm(o.ts):'ยังไม่ได้ลงเวลาเข้างาน'):'กดยืนยันเพื่อลงเวลาเข้างาน'}</p>
-  <div class="big2">${useOut()?`<button class="${o?'':'pri'}" data-type="in">เข้างาน</button><button class="${o?'pri':''}" data-type="out">ออกงาน</button>`:'<button class="pri" data-type="in">ยืนยันลงเวลาเข้างาน</button>'}<button data-act="close">ไม่ใช่ฉัน</button></div>`);
+  <div class="big2">${useOut()?`<button class="${o?'':'pri'}" data-type="in">เข้างาน</button><button class="${o?'pri':''}" data-type="out">ออกงาน</button>`:'<button class="pri" data-type="in" id="autoIn">ยืนยันลงเวลาเข้างาน (3)</button>'}<button data-act="close">ไม่ใช่ฉัน</button></div>`);
+  // ลงเวลาเข้างานอย่างเดียว: นับถอยหลัง 3 วินาทีแล้วบันทึกเอง ถ้าไม่ใช่ตัวเองกด "ไม่ใช่ฉัน"
+  if(!useOut()){
+    const me=flow;let n=3;
+    const tk=setInterval(()=>{
+      const b=$('#autoIn');if(flow!==me||!b){clearInterval(tk);return}
+      n--;if(n<=0){clearInterval(tk);flow.type='in';doSave()}else b.textContent=`ยืนยันลงเวลาเข้างาน (${n})`;
+    },1000);
+  }
 }
 function oldScan(){
   if(!app)return $('#qrIn').click();
@@ -576,7 +592,7 @@ function renderAdmin(){
   if(tab==='settings'){
     const st=S.settings;
     ad.innerHTML=`<h2>ตั้งค่า</h2><div class="msg" id="amsg"></div>
-    <form class="f" id="fSet"><label>อนุโลมมาสาย (นาที)<input type="number" name="grace" min="0" max="120" value="${+st.grace||0}"></label><label class="ck"><input type="checkbox" name="requirePhoto" ${st.requirePhoto?'checked':''}> บังคับถ่ายรูปทุกครั้ง</label><label class="ck"><input type="checkbox" name="qrPin" ${st.qrPin?'checked':''}> สแกน QR แล้วต้องใส่ PIN ด้วย</label><label class="ck"><input type="checkbox" name="useOut" ${st.useOut?'checked':''}> ลงเวลาออกงานด้วย (คิดชั่วโมงทำงาน)</label><label>เก็บรูปไว้ (วัน, 0 = เก็บตลอด)<input type="number" name="photoDays" min="0" max="3650" value="${st.photoDays??90}"></label><label>เทียบใบหน้า<select name="faceMode">${[['off','ปิด'],['flag','ลงเวลาได้ แต่แจ้งถ้าหน้าไม่ตรง'],['block','ไม่ให้ลงเวลาถ้าหน้าไม่ตรง']].map(([k,v])=>`<option value="${k}"${st.faceMode===k?' selected':''}>${v}</option>`).join('')}</select></label><label>ความเข้มงวด<select name="faceLevel">${[['loose','หลวม (ผ่านง่าย)'],['normal','ปกติ'],['strict','เข้มงวด']].map(([k,v])=>`<option value="${k}"${st.faceLevel===k?' selected':''}>${v}</option>`).join('')}</select></label><button class="pri">บันทึกการตั้งค่า</button></form>
+    <form class="f" id="fSet"><label>อนุโลมมาสาย (นาที)<input type="number" name="grace" min="0" max="120" value="${+st.grace||0}"></label><label class="ck"><input type="checkbox" name="requirePhoto" ${st.requirePhoto?'checked':''}> บังคับถ่ายรูปทุกครั้ง</label><label class="ck"><input type="checkbox" name="qrPin" ${st.qrPin?'checked':''}> สแกน QR แล้วต้องใส่ PIN ด้วย</label><label class="ck"><input type="checkbox" name="useOut" ${st.useOut?'checked':''}> ลงเวลาออกงานด้วย (คิดชั่วโมงทำงาน)</label><label class="ck"><input type="checkbox" name="voice" ${st.voice!==false?'checked':''}> พูดชื่อเมื่อลงเวลาเสร็จ</label><label>เก็บรูปไว้ (วัน, 0 = เก็บตลอด)<input type="number" name="photoDays" min="0" max="3650" value="${st.photoDays??90}"></label><label>เทียบใบหน้า<select name="faceMode">${[['off','ปิด'],['flag','ลงเวลาได้ แต่แจ้งถ้าหน้าไม่ตรง'],['block','ไม่ให้ลงเวลาถ้าหน้าไม่ตรง']].map(([k,v])=>`<option value="${k}"${st.faceMode===k?' selected':''}>${v}</option>`).join('')}</select></label><label>ความเข้มงวด<select name="faceLevel">${[['loose','หลวม (ผ่านง่าย)'],['normal','ปกติ'],['strict','เข้มงวด']].map(([k,v])=>`<option value="${k}"${st.faceLevel===k?' selected':''}>${v}</option>`).join('')}</select></label><button class="pri">บันทึกการตั้งค่า</button></form>
     <p class="note">รูปที่เก่ากว่าจำนวนวันที่ตั้งจะถูกลบเองทุกวัน (เวลาเข้างาน สาย ขาด และคะแนนโบนัสยังอยู่ครบ) เพราะฐานข้อมูลแบบฟรีเก็บได้ 500 MB หรือราว 4,000–5,000 รูป ถ้าตั้งเป็น 0 รูปจะเต็มในราว 1 ปี (พนักงาน 15 คน) แล้วระบบจะลงเวลาไม่ได้</p>
     <p class="note">เทียบใบหน้าใช้กับพนักงานที่ลงทะเบียนใบหน้าแล้ว (แท็บพนักงาน → ใบหน้า) และต้องเปิด “บังคับถ่ายรูป” ไว้ ข้อมูลใบหน้าเป็นข้อมูลอ่อนไหวตาม PDPA ควรขอความยินยอมจากพนักงานเป็นลายลักษณ์อักษรก่อน</p>
     <h3>เครื่องลงเวลา</h3>
@@ -871,7 +887,7 @@ document.addEventListener('submit',async ev=>{
       const was=f.elements.eid.value;f.reset();f.elements.eid.value='';await refresh();renderAdmin();setMsg((was?'แก้ไข ':'เพิ่ม ')+name+' แล้ว');
     }
     if(fid==='fSet'){
-      await api('/api/admin/settings',{grace:+f.elements.grace.value||0,requirePhoto:f.elements.requirePhoto.checked,qrPin:f.elements.qrPin.checked,useOut:f.elements.useOut.checked,photoDays:+f.elements.photoDays.value||0,faceMode:f.elements.faceMode.value,faceLevel:f.elements.faceLevel.value});
+      await api('/api/admin/settings',{grace:+f.elements.grace.value||0,requirePhoto:f.elements.requirePhoto.checked,qrPin:f.elements.qrPin.checked,useOut:f.elements.useOut.checked,voice:f.elements.voice.checked,photoDays:+f.elements.photoDays.value||0,faceMode:f.elements.faceMode.value,faceLevel:f.elements.faceLevel.value});
       if(f.elements.faceMode.value!=='off')loadFace().catch(()=>{});
       await refresh();setMsg('บันทึกการตั้งค่าแล้ว');
     }

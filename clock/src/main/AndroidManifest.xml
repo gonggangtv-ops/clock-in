@@ -13,6 +13,10 @@
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE" />
         </intent>
+        <!-- เสียงพูดชื่อตอนลงเวลา (Text-to-Speech ของเครื่อง) -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
     </queries>
 
     <application

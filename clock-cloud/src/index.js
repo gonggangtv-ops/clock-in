@@ -114,6 +114,7 @@ class Clock {
       grace: +this.cfg('grace', '5') || 0,
       requirePhoto: this.cfg('requirePhoto', '1') === '1',
       useOut: this.cfg('useOut', '0') === '1',
+      voice: this.cfg('voice', '1') === '1',
       photoDays: +this.cfg('photoDays', '90') || 0,
       qrPin: this.cfg('qrPin', '0') === '1',
       lineMode: this.cfg('lineMode', 'all'),
@@ -271,7 +272,7 @@ class Clock {
     const s = this.settings();
     return {
       admin, now, today, staff, punches,
-      settings: admin ? s : { grace: s.grace, requirePhoto: s.requirePhoto, qrPin: s.qrPin, faceMode: s.faceMode, useOut: s.useOut },
+      settings: admin ? s : { grace: s.grace, requirePhoto: s.requirePhoto, qrPin: s.qrPin, faceMode: s.faceMode, useOut: s.useOut, voice: s.voice },
     };
   }
 
@@ -480,6 +481,7 @@ class Clock {
       if ('grace' in body) await this.setCfg('grace', Math.max(0, Math.min(120, Math.round(+body.grace || 0))));
       if ('requirePhoto' in body) await this.setCfg('requirePhoto', body.requirePhoto ? '1' : '0');
       if ('useOut' in body) await this.setCfg('useOut', body.useOut ? '1' : '0');
+      if ('voice' in body) await this.setCfg('voice', body.voice ? '1' : '0');
       if ('photoDays' in body) await this.setCfg('photoDays', Math.max(0, Math.min(3650, Math.round(+body.photoDays || 0))));
       if ('qrPin' in body) await this.setCfg('qrPin', body.qrPin ? '1' : '0');
       if (['all', 'in', 'late', 'off'].includes(body.lineMode)) await this.setCfg('lineMode', body.lineMode);
