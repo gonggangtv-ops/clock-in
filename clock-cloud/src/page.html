@@ -472,17 +472,9 @@ async function scanFace(){
   const small=r.c.width>720||r.c.height>720?toCanvas(r.c,720):r.c;
   flow={s,via:'face',face:{d:r.d},photo:small.toDataURL('image/jpeg',.75)};
   const o=useOut()?openIn(s.id):null;
-  say(`สวัสดี ${s.name}`);
-  openOv(`<img class="donepic" src="${flow.photo}" alt=""><h2 style="font-size:40px">สวัสดี ${esc(s.name)}</h2><p class="sub">${useOut()?(o?'เข้างานเมื่อ '+hm(o.ts):'ยังไม่ได้ลงเวลาเข้างาน'):'ถ้าไม่ใช่คุณ กด “ไม่ใช่ฉัน” ภายใน 3 วินาที'}</p>
-  <div class="big2">${useOut()?`<button class="${o?'':'pri'}" data-type="in">เข้างาน</button><button class="${o?'pri':''}" data-type="out">ออกงาน</button>`:'<button class="pri" data-type="in" id="autoIn">ยืนยันลงเวลาเข้างาน (3)</button>'}<button data-act="close">ไม่ใช่ฉัน</button></div>`);
-  // ลงเวลาเข้างานอย่างเดียว: นับถอยหลัง 3 วินาทีแล้วบันทึกเอง ถ้าไม่ใช่ตัวเองกด "ไม่ใช่ฉัน"
-  if(!useOut()){
-    const me=flow;let n=3;
-    const tk=setInterval(()=>{
-      const b=$('#autoIn');if(flow!==me||!b){clearInterval(tk);return}
-      n--;if(n<=0){clearInterval(tk);flow.type='in';doSave()}else b.textContent=`ยืนยันลงเวลาเข้างาน (${n})`;
-    },1000);
-  }
+  say(`ใช่ ${s.name} ไหม`);
+  openOv(`<img class="donepic" src="${flow.photo}" alt=""><p class="sub" style="margin:0">ระบบจำได้ว่าเป็น</p><h2 style="font-size:40px;margin:4px 0 6px">${esc(s.name)}</h2><p class="sub">${useOut()?(o?'เข้างานเมื่อ '+hm(o.ts):'ยังไม่ได้ลงเวลาเข้างาน')+' · ':''}ถ้าใช่ กดยืนยัน ถ้าไม่ใช่ กด “ไม่ใช่ฉัน” แล้วสแกนใหม่</p>
+  <div class="big2">${useOut()?`<button class="${o?'':'pri'}" data-type="in">ใช่ · เข้างาน</button><button class="${o?'pri':''}" data-type="out">ใช่ · ออกงาน</button>`:'<button class="pri" data-type="in">ใช่ ลงเวลาเข้างาน</button>'}<button data-act="facescan">ไม่ใช่ฉัน · สแกนใหม่</button><button data-act="close">ยกเลิก</button></div>`);
 }
 function oldScan(){
   if(!app)return $('#qrIn').click();
