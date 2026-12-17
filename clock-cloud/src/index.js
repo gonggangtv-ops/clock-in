@@ -377,7 +377,13 @@ class Clock {
     await this.run('INSERT INTO punches(id,sid,name,type,ts,day,late,src,photo,face,face_d) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
       e.id, e.sid, e.name, e.type, e.ts, e.day, e.late, e.src, e.photo, e.face, fc.d);
 
-    if (this.env.LINE_CHANNEL_ACCESS_TOKEN && this.cfg('lineTo') && this.shouldNotify(e, st.lineMode)) this.ctx.waitUntil(this.notify(e, origin).catch(err => console.error('line', err)));
+    if (this.env.LINE_CHANNEL_ACCESS_TOKEN && this.cfg('lineTo')) {
+      const job = (async () => {
+        if (this.shouldNotify(e, st.lineMode)) await this.notify(e, origin).catch(err => console.error('line', err));
+        if (type === 'in') await this.summaryIfAllIn(now).catch(err => console.error('allin', err));
+      })();
+      this.ctx.waitUntil(job);
+    }
     return { ok: true, entry: e };
   }
 
@@ -724,7 +730,8 @@ class Clock {
   summaryTextFrom(d) {
     if (d.closed) return `สรุปการเข้างาน ${this.thDateText(d.today)}\nวันนี้ร้านปิด`;
     const total = d.came.length + d.wait.length + d.notYet.length;
-    const lines = [`สรุปการเข้างาน ${this.thDateText(d.today)} เวลา ${this.hm(d.now)} น.`, `มาแล้ว ${d.came.length}/${total} คน`];
+    const all = d.came.length && !d.wait.length && !d.notYet.length;
+    const lines = [`${all ? 'มาครบทุกคนแล้ว' : 'สรุปการเข้างาน'} ${this.thDateText(d.today)} เวลา ${this.hm(d.now)} น.`, `มาแล้ว ${d.came.length}/${total} คน`];
     const sec = (title, list) => { if (list.length) lines.push('', `${title} (${list.length})`, ...list.map(x => '- ' + x)); };
     const cameT = e => `${e.name} ${this.hm(e.ts)}${e.late > 0 ? ` (สาย ${e.late} น.)` : ''}`;
     sec('ยังไม่มา', d.wait.map(x => x.shift ? `${x.name} (กะ ${x.shift})` : x.name));
@@ -737,8 +744,8 @@ class Clock {
   }
 
   // สรุปเป็นการ์ดเดียว (Flex bubble) มีรูปวงกลมของคนที่มาแล้ว ส่งครั้งเดียว LINE นับ 1 ข้อความต่อผู้รับ
-  async summaryMessages(now) {
-    const d = await this.summaryData(now);
+  async summaryMessages(now, data) {
+    const d = data || await this.summaryData(now);
     const text = this.summaryTextFrom(d);
     const origin = this.cfg('origin');
     if (!this.settings().summaryPhotos || !origin) return [{ type: 'text', text }];
@@ -750,7 +757,7 @@ class Clock {
     const stat = (n, label, color = '#FFFFFF') => ({ type: 'box', layout: 'vertical', flex: 1, contents: [
       T(String(n), { size: 'xxl', weight: 'bold', color }), T(label, { size: 'xs', color: '#C9D4FF' })] });
     const header = { type: 'box', layout: 'vertical', backgroundColor: BLUE, paddingAll: '18px', contents: [
-      T('สรุปการเข้างาน', { color: '#FFFFFF', weight: 'bold', size: 'lg' }),
+      T(!d.closed && d.came.length && !d.wait.length && !d.notYet.length ? 'มาครบทุกคนแล้ว' : 'สรุปการเข้างาน', { color: '#FFFFFF', weight: 'bold', size: 'lg' }),
       T(`${this.thDateText(d.today)} · ${this.hm(d.now)} น.`, { color: '#C9D4FF', size: 'sm' }),
     ] };
     if (d.closed) {
@@ -824,6 +831,16 @@ class Clock {
     const r = await this.db.prepare('DELETE FROM photos WHERE created<?').bind(cutoff).run();
     return (r.meta && r.meta.changes) || 0;
   }
+  // ทุกคนที่ต้องทำงานวันนี้ลงเวลาครบแล้ว → ส่งสรุปทันที และไม่ส่งรอบตามเวลาของวันนี้อีก
+  async summaryIfAllIn(now) {
+    const today = this.dayOf(now);
+    if (this.cfg('summaryDone') === today) return;
+    const d = await this.summaryData(now);
+    if (d.closed || !d.came.length || d.wait.length || d.notYet.length) return;
+    await this.setCfg('summaryDone', today);
+    try { await this.linePush(await this.summaryMessages(now, d)); }
+    catch (e) { await this.setCfg('summaryDone', null); throw e; } // ส่งไม่สำเร็จ ให้รอบตามเวลายังส่งได้
+  }
   async cron() {
     await this.init();
     const now = Date.now();
@@ -833,6 +850,7 @@ class Clock {
       try { await this.cleanupPhotos(now); } catch (e) { console.error('cleanup', e); }
     }
     const due = this.summaryTimes().map(t => ({ t, ts: this.localTs(today, t) })).filter(x => x.ts <= now).pop();
+    if (this.cfg('summaryDone') === today) return; // ส่งสรุปตอนมาครบไปแล้ว
     if (!due || now - due.ts > 30 * 60000 || this.cfg('lastSummary') === today + ' ' + due.t) return;
     await this.setCfg('lastSummary', today + ' ' + due.t);
     if (this.env.LINE_CHANNEL_ACCESS_TOKEN && this.cfg('lineTo')) {

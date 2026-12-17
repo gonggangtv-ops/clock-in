@@ -647,7 +647,7 @@ async function loadLine(){
     <p class="note">ส่งเป็นข้อความอย่างเดียว (ชื่อ เวลา มาสาย ใบหน้าไม่ตรง) รูปถ่ายดูได้ในแท็บวันนี้และรายงานรายเดือน</p>
     <h3>สรุปใครมา ใครยังไม่มา</h3>
     <form class="f" id="fSum">${[0,1,2,3].map(i=>`<label>รอบที่ ${i+1}<input type="time" value="${esc(L.summaryTimes[i]||'')}"></label>`).join('')}<label class="ck"><input type="checkbox" name="sp" ${S.settings.summaryPhotos!==false?'checked':''}> ส่งสรุปเป็นการ์ดสวยๆ (มีรูปคนที่มาแล้ว)</label><button class="pri">บันทึกเวลาส่งสรุป</button></form>
-    <p class="note">ส่งสรุปเข้า LINE ทุกวันตามเวลาที่ตั้ง (เว้นว่างทุกช่อง = ไม่ส่ง) แยกเป็น ยังไม่มา · มาแล้ว · ยังไม่ถึงเวลากะ · หยุด/ลา ${L.summaryNext?`· รอบถัดไป <b class="num">${hm(L.summaryNext)}</b> น.`:''} วันที่ตั้งเป็น “ร้านปิด” ในแท็บวันหยุดจะไม่ส่ง</p>
+    <p class="note">ส่งสรุปเข้า LINE ทุกวันตามเวลาที่ตั้ง (เว้นว่างทุกช่อง = ไม่ส่ง) แยกเป็น ยังไม่มา · มาแล้ว · ยังไม่ถึงเวลากะ · หยุด/ลา ${L.summaryNext?`· รอบถัดไป <b class="num">${hm(L.summaryNext)}</b> น.`:''} วันที่ตั้งเป็น “ร้านปิด” ในแท็บวันหยุดจะไม่ส่ง · <b>ถ้าทุกคนที่ต้องทำงานวันนี้ลงเวลาครบก่อนเวลาที่ตั้ง จะส่งสรุปทันที และไม่ส่งรอบที่เหลือของวันนั้นอีก</b></p>
     <div class="bar">${L.linked?'<button data-act="sumsend">ส่งสรุปตอนนี้</button>':''}<button data-act="sumview">ดูตัวอย่างข้อความ</button></div><div id="sumOut"></div>`;
     out.innerHTML=h;
   }catch(e){out.innerHTML=`<p class="err">${esc(e.message)}</p>`}
