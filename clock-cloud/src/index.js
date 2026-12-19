@@ -119,6 +119,7 @@ class Clock {
       qrPin: this.cfg('qrPin', '0') === '1',
       lineMode: this.cfg('lineMode', 'all'),
       summaryPhotos: this.cfg('summaryPhotos', '1') === '1',
+      weekly: this.weeklyCfg(),
       faceMode: this.cfg('faceMode', 'flag'),
       faceLevel: this.cfg('faceLevel', 'normal'),
       summaryTimes: this.summaryTimes(),
@@ -492,6 +493,9 @@ class Clock {
       if ('qrPin' in body) await this.setCfg('qrPin', body.qrPin ? '1' : '0');
       if (['all', 'in', 'late', 'off'].includes(body.lineMode)) await this.setCfg('lineMode', body.lineMode);
       if ('summaryPhotos' in body) await this.setCfg('summaryPhotos', body.summaryPhotos ? '1' : '0');
+      if ('weeklyOn' in body) await this.setCfg('weeklyOn', body.weeklyOn ? '1' : '0');
+      if (Number.isInteger(body.weeklyDay) && body.weeklyDay >= 0 && body.weeklyDay <= 6) await this.setCfg('weeklyDay', body.weeklyDay);
+      if (isHm(body.weeklyTime)) await this.setCfg('weeklyTime', body.weeklyTime);
       if (['off', 'flag', 'block'].includes(body.faceMode)) await this.setCfg('faceMode', body.faceMode);
       if (['normal', 'strict', 'loose'].includes(body.faceLevel)) await this.setCfg('faceLevel', body.faceLevel);
       if (Array.isArray(body.summaryTimes)) {
@@ -576,6 +580,14 @@ class Clock {
     if (path === 'summary' && method === 'GET') {
       const messages = await this.summaryMessages(Date.now());
       return { text: await this.summaryText(Date.now()), card: messages[0].type === 'flex', messages };
+    }
+    if (path === 'weekly' && method === 'GET') {
+      const w = await this.weeklyData(Date.now());
+      return { text: this.weeklyText(w), rows: w.rows, from: w.from, to: w.to, weekly: this.weeklyCfg(), messages: await this.weeklyMessages(Date.now()) };
+    }
+    if (path === 'weekly-send' && method === 'POST') {
+      await this.linePush(await this.weeklyMessages(Date.now()));
+      return { ok: true };
     }
     if (path === 'summary-send' && method === 'POST') {
       await this.linePush(await this.summaryMessages(Date.now()));
@@ -841,6 +853,110 @@ class Clock {
     try { await this.linePush(await this.summaryMessages(now, d)); }
     catch (e) { await this.setCfg('summaryDone', null); throw e; } // ส่งไม่สำเร็จ ให้รอบตามเวลายังส่งได้
   }
+  /* ----- อันดับมาเร็วประจำสัปดาห์ ----- */
+  weeklyCfg() { return { on: this.cfg('weeklyOn', '1') === '1', day: +this.cfg('weeklyDay', '1'), time: this.cfg('weeklyTime', '08:30') }; }
+  // 7 วันล่าสุดที่จบเมื่อวาน (ส่งวันจันทร์ = จันทร์–อาทิตย์ที่ผ่านมา)
+  async weeklyData(now) {
+    const to = this.addDays(this.dayOf(now), -1), from = this.addDays(to, -6);
+    const offs = await this.offsMap(from, to);
+    const ins = await this.all("SELECT sid,ts,day,late,photo FROM punches WHERE type='in' AND day>=? AND day<=? ORDER BY ts", from, to);
+    const rows = [];
+    for (const s of await this.all('SELECT * FROM staff WHERE active=1')) {
+      const first = new Map();
+      for (const e of ins) if (e.sid === s.id && !first.has(e.day)) first.set(e.day, e);
+      if (!first.size) continue;
+      let sum = 0, n = 0, late = 0, photo = null, best = null;
+      for (const [day, e] of first) {
+        if (e.late > 0) late++;
+        if (e.photo) photo = e.photo;
+        if (s.shift && isHm(s.shift)) {
+          // จำกัดไว้ที่ เร็ว 60 / สาย 120 นาทีต่อวัน กันวันพิเศษ (เข้ามาเตรียมของ ลืมลงเวลา) ไปดึงค่าเฉลี่ยทั้งสัปดาห์
+          const early = Math.max(-120, Math.min(60, Math.round((this.localTs(day, s.shift) - e.ts) / 60000)));
+          sum += early; n++;
+          if (best === null || early > best) best = early;
+        }
+      }
+      let absent = 0;
+      for (let d = from; d <= to; d = this.addDays(d, 1)) if (this.dayKind(s, d, offs) === 'work' && !first.has(d) && (!s.created || d >= this.dayOf(s.created))) absent++;
+      rows.push({ name: s.name, days: first.size, late, absent, photo, avg: n ? Math.round(sum / n) : null, best });
+    }
+    // อันดับ: สาย+ขาดน้อยกว่าขึ้นก่อน แล้วค่อยดูว่ามาเร็วเฉลี่ยกี่นาที
+    rows.sort((a, b) => (a.late + a.absent) - (b.late + b.absent) || (b.avg !== null) - (a.avg !== null) || (b.avg ?? 0) - (a.avg ?? 0) || b.days - a.days || a.name.localeCompare(b.name, 'th'));
+    return { from, to, rows };
+  }
+  weeklyRange(w) {
+    const f = (k, y) => { const [Y, M, D] = k.split('-').map(Number); return `${D} ${TH_MON[M - 1]}${y ? ' ' + (Y + 543) : ''}`; };
+    return `${f(w.from)} – ${f(w.to, true)}`;
+  }
+  earlyText(m) { return m === null ? 'ไม่มีเวลากะ' : m > 0 ? `เร็วเฉลี่ย ${m} น.` : m < 0 ? `สายเฉลี่ย ${-m} น.` : 'ตรงเวลา'; }
+  weeklyText(w) {
+    const L = [`อันดับมาเร็วประจำสัปดาห์`, this.weeklyRange(w), ''];
+    if (!w.rows.length) L.push('สัปดาห์นี้ไม่มีการลงเวลา');
+    w.rows.forEach((r, i) => L.push(`${i + 1}. ${r.name} · ${this.earlyText(r.avg)} · มา ${r.days} วัน${r.late ? ` · สาย ${r.late}` : ''}${r.absent ? ` · ขาด ${r.absent}` : ''}`));
+    return L.join('\n');
+  }
+  async weeklyMessages(now) {
+    const w = await this.weeklyData(now);
+    const text = this.weeklyText(w);
+    const origin = this.cfg('origin');
+    if (!origin) return [{ type: 'text', text }];
+    return [{ type: 'flex', altText: text.slice(0, 380), contents: this.weeklyCard(w, origin) }];
+  }
+  weeklyCard(w, origin) {
+    const INK = '#111827', MUTE = '#6B7280', RED = '#C1121F', GREEN = '#0F9D58';
+    const MEDAL = [{ c: '#F5B301', bg: '#FFF6D6', t: 'ที่ 1' }, { c: '#9AA4B2', bg: '#F1F3F6', t: 'ที่ 2' }, { c: '#C77B3B', bg: '#FBEBDD', t: 'ที่ 3' }];
+    const T = (text, o = {}) => ({ type: 'text', text: String(text ?? '-').slice(0, 200) || '-', ...o });
+    const pic = (r, size, ring) => {
+      const inner = r.photo
+        ? [{ type: 'image', url: `${origin}/photo/${encodeURIComponent(r.photo)}.jpg`, size: 'full', aspectMode: 'cover', aspectRatio: '1:1' }]
+        : [T(String(r.name).trim().charAt(0) || '?', { align: 'center', gravity: 'center', color: '#1240E0', weight: 'bold', size: 'xl' })];
+      return { type: 'box', layout: 'vertical', width: size, height: size, cornerRadius: '999px', borderWidth: ring ? '3px' : '0px', borderColor: ring || '#FFFFFF',
+        backgroundColor: '#EEF2FF', justifyContent: 'center', flex: 0, contents: inner };
+    };
+    const header = { type: 'box', layout: 'vertical', paddingAll: '20px',
+      background: { type: 'linearGradient', angle: '135deg', startColor: '#0B2BB8', endColor: '#1E6BFF' }, contents: [
+        T('อันดับมาเร็วประจำสัปดาห์', { color: '#FFFFFF', weight: 'bold', size: 'xl' }),
+        T(this.weeklyRange(w), { color: '#CFE0FF', size: 'sm', margin: 'xs' }),
+      ] };
+    const r = w.rows;
+    if (!r.length) return { type: 'bubble', size: 'mega', header, body: { type: 'box', layout: 'vertical', paddingAll: '20px', contents: [T('สัปดาห์นี้ไม่มีการลงเวลา', { color: MUTE })] } };
+    const totLate = r.reduce((s, x) => s + x.late, 0), perfect = r.filter(x => !x.late && !x.absent).length;
+    header.contents.push({ type: 'box', layout: 'horizontal', margin: 'lg', contents: [
+      { type: 'box', layout: 'vertical', flex: 1, contents: [T(String(perfect), { color: '#FFFFFF', size: 'xxl', weight: 'bold' }), T('ไม่สายไม่ขาด', { color: '#CFE0FF', size: 'xs' })] },
+      { type: 'box', layout: 'vertical', flex: 1, contents: [T(String(totLate), { color: totLate ? '#FFD1D6' : '#FFFFFF', size: 'xxl', weight: 'bold' }), T('มาสายรวม (ครั้ง)', { color: '#CFE0FF', size: 'xs' })] },
+      { type: 'box', layout: 'vertical', flex: 1, contents: [T(String(r.length), { color: '#FFFFFF', size: 'xxl', weight: 'bold' }), T('คนที่มาทำงาน', { color: '#CFE0FF', size: 'xs' })] },
+    ] });
+    const top = r.slice(0, 3);
+    const podium = top.map((x, i) => ({ type: 'box', layout: 'vertical', flex: 1, alignItems: 'center', spacing: 'xs', paddingAll: '10px',
+      backgroundColor: MEDAL[i].bg, cornerRadius: '14px', contents: [
+        T(MEDAL[i].t, { size: 'xs', weight: 'bold', color: MEDAL[i].c, align: 'center' }),
+        pic(x, i === 0 ? '72px' : '60px', MEDAL[i].c),
+        T(x.name, { size: 'sm', weight: 'bold', color: INK, align: 'center', margin: 'sm', wrap: true, maxLines: 2 }),
+        T(this.earlyText(x.avg), { size: 'xxs', color: x.avg !== null && x.avg < 0 ? RED : GREEN, align: 'center', weight: 'bold', wrap: true }),
+        T(`มา ${x.days} วัน${x.late ? ` · สาย ${x.late}` : ''}`, { size: 'xxs', color: MUTE, align: 'center', wrap: true }),
+      ] }));
+    // ที่ 1 อยู่กลาง ที่ 2 ซ้าย ที่ 3 ขวา แบบแท่นรับรางวัล
+    const order = podium.length === 3 ? [podium[1], podium[0], podium[2]] : podium;
+    const body = [{ type: 'box', layout: 'horizontal', spacing: 'sm', alignItems: 'flex-end', contents: order }];
+    const rest = r.slice(3, 20);
+    if (rest.length) {
+      body.push({ type: 'separator', margin: 'lg' });
+      body.push({ type: 'box', layout: 'vertical', spacing: 'md', margin: 'lg', contents: rest.map((x, i) => ({ type: 'box', layout: 'horizontal', spacing: 'md', alignItems: 'center', contents: [
+        T(String(i + 4), { size: 'sm', weight: 'bold', color: MUTE, flex: 0 }),
+        pic(x, '36px', null),
+        { type: 'box', layout: 'vertical', flex: 1, contents: [T(x.name, { size: 'sm', weight: 'bold', color: INK }),
+          T(`มา ${x.days} วัน${x.late ? ` · สาย ${x.late}` : ''}${x.absent ? ` · ขาด ${x.absent}` : ''}`, { size: 'xxs', color: MUTE })] },
+        T(this.earlyText(x.avg), { size: 'xs', weight: 'bold', color: x.avg !== null && x.avg < 0 ? RED : GREEN, flex: 0 }),
+      ] })) });
+      if (r.length > 23) body.push(T(`และอีก ${r.length - 23} คน`, { size: 'xs', color: MUTE, margin: 'md' }));
+    }
+    body.push(T('จัดอันดับจากมาสายและขาดน้อยที่สุดก่อน แล้วดูว่ามาก่อนเวลากะเฉลี่ยกี่นาที · ขอบคุณทุกคนที่ตั้งใจทำงาน', { size: 'xxs', color: MUTE, wrap: true, margin: 'lg' }));
+    return { type: 'bubble', size: 'mega', header,
+      body: { type: 'box', layout: 'vertical', paddingAll: '16px', contents: body },
+      footer: { type: 'box', layout: 'vertical', paddingAll: '12px', contents: [
+        { type: 'button', style: 'primary', color: '#1240E0', height: 'sm', action: { type: 'uri', label: 'ดูคะแนนโบนัส', uri: `${origin}/#admin` } }] } };
+  }
+
   async cron() {
     await this.init();
     const now = Date.now();
@@ -848,6 +964,17 @@ class Clock {
     if (this.cfg('lastCleanup') !== today) {
       await this.setCfg('lastCleanup', today);
       try { await this.cleanupPhotos(now); } catch (e) { console.error('cleanup', e); }
+    }
+    // อันดับประจำสัปดาห์: วันและเวลาที่ตั้ง ครั้งเดียวต่อสัปดาห์
+    const wk = this.weeklyCfg();
+    if (wk.on && isHm(wk.time) && this.weekday(today) === wk.day && this.cfg('lastWeekly') !== today) {
+      const ts = this.localTs(today, wk.time);
+      if (now >= ts && now - ts < 30 * 60000) {
+        await this.setCfg('lastWeekly', today);
+        if (this.env.LINE_CHANNEL_ACCESS_TOKEN && this.cfg('lineTo')) {
+          try { await this.linePush(await this.weeklyMessages(now)); } catch (e) { console.error('weekly', e); }
+        }
+      }
     }
     const due = this.summaryTimes().map(t => ({ t, ts: this.localTs(today, t) })).filter(x => x.ts <= now).pop();
     if (this.cfg('summaryDone') === today) return; // ส่งสรุปตอนมาครบไปแล้ว
