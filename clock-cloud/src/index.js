@@ -880,8 +880,8 @@ class Clock {
       for (let d = from; d <= to; d = this.addDays(d, 1)) if (this.dayKind(s, d, offs) === 'work' && !first.has(d) && (!s.created || d >= this.dayOf(s.created))) absent++;
       rows.push({ name: s.name, days: first.size, late, absent, photo, avg: n ? Math.round(sum / n) : null, best });
     }
-    // อันดับ: สาย+ขาดน้อยกว่าขึ้นก่อน แล้วค่อยดูว่ามาเร็วเฉลี่ยกี่นาที
-    rows.sort((a, b) => (a.late + a.absent) - (b.late + b.absent) || (b.avg !== null) - (a.avg !== null) || (b.avg ?? 0) - (a.avg ?? 0) || b.days - a.days || a.name.localeCompare(b.name, 'th'));
+    // อันดับ: เรียงตามเวลาที่มาก่อนเวลากะเฉลี่ย (มาเร็วสุดขึ้นก่อน) ไม่ขึ้นกับจำนวนวัน
+    rows.sort((a, b) => (b.avg !== null) - (a.avg !== null) || (b.avg ?? 0) - (a.avg ?? 0) || a.name.localeCompare(b.name, 'th'));
     return { from, to, rows };
   }
   weeklyRange(w) {
@@ -950,7 +950,7 @@ class Clock {
       ] })) });
       if (r.length > 23) body.push(T(`และอีก ${r.length - 23} คน`, { size: 'xs', color: MUTE, margin: 'md' }));
     }
-    body.push(T('จัดอันดับจากมาสายและขาดน้อยที่สุดก่อน แล้วดูว่ามาก่อนเวลากะเฉลี่ยกี่นาที · ขอบคุณทุกคนที่ตั้งใจทำงาน', { size: 'xxs', color: MUTE, wrap: true, margin: 'lg' }));
+    body.push(T('เรียงตามเวลาที่มาก่อนเวลากะเฉลี่ยทั้งสัปดาห์ · ขอบคุณทุกคนที่ตั้งใจทำงาน', { size: 'xxs', color: MUTE, wrap: true, margin: 'lg' }));
     return { type: 'bubble', size: 'mega', header,
       body: { type: 'box', layout: 'vertical', paddingAll: '16px', contents: body },
       footer: { type: 'box', layout: 'vertical', paddingAll: '12px', contents: [
