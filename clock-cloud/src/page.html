@@ -75,7 +75,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 @media (max-width:520px){.clk{display:flex}.clk .count{gap:18px}}
 
 #ov{position:fixed;inset:0;background:rgba(5,8,20,.6);display:grid;place-items:center;padding:16px;z-index:9}
-.box{background:var(--bg);border-radius:22px;padding:26px;width:min(440px,100%);max-height:94vh;overflow:auto;text-align:center}
+.box{background:var(--bg);border-radius:22px;padding:clamp(16px,3vh,26px);width:min(440px,100%);max-height:96vh;max-height:96dvh;overflow:auto;text-align:center}
 .box h2{font-size:28px}
 .box .sub{color:var(--mute);margin:6px 0 16px}
 .box input.pw{width:100%;min-height:52px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);padding:0 14px;font-size:18px;margin-bottom:12px}
@@ -88,7 +88,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .pad button{min-height:68px;font-size:26px;font-family:"Space Grotesk",sans-serif}
 .pad .ghost{background:transparent;font-size:16px;font-family:inherit}
 .big2{display:grid;gap:12px;margin-top:8px}
-.big2 button{min-height:84px;font-size:24px}
+.big2 button{min-height:clamp(56px,9vh,84px);font-size:clamp(18px,2.8vh,24px)}
+.big2 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.big2 .two button{min-height:clamp(48px,7vh,64px);font-size:clamp(15px,2.2vh,18px)}
 .ok{font-size:64px;font-weight:700;color:var(--coi);line-height:1}
 .late{color:var(--red);font-weight:600;font-size:20px;margin-top:6px}
 .err{color:var(--red);margin-top:10px;min-height:1.5em}
@@ -146,7 +148,10 @@ tr.click:hover td{background:var(--pale)}
 .bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
 .msg{font-size:14px;color:var(--coi);min-height:20px}
 body.noout .hrs{display:none!important}
-.donepic{width:min(320px,100%);aspect-ratio:3/4;object-fit:cover;border-radius:18px;display:block;margin:0 auto 14px}
+.donepic{height:min(34vh,400px);width:auto;max-width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:18px;display:block;margin:0 auto 10px}
+/* หน้ายืนยันใบหน้า: จอแนวนอน รูปซ้าย ปุ่มขวา ไม่ต้องเลื่อน */
+.confirm{display:grid;gap:8px}
+@media (orientation:landscape) and (min-width:700px){.box:has(.confirm){width:min(760px,100%)}.confirm{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:24px;text-align:left}.confirm .donepic{height:min(62vh,440px);margin:0}}
 .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:14px}
 .gal figure{margin:0;position:relative;border-radius:18px;overflow:hidden;background:var(--line);aspect-ratio:3/4;cursor:pointer}
 .gal img{width:100%;height:100%;object-fit:cover;display:block}
@@ -499,8 +504,8 @@ async function scanFace(){
   flow={s,via:'face',face:{d:r.d},photo:small.toDataURL('image/jpeg',.75)};
   const o=useOut()?openIn(s.id):null;
   say(`ใช่ ${s.name} ไหม`);
-  openOv(`<img class="donepic" src="${flow.photo}" alt=""><p class="sub" style="margin:0">ระบบจำได้ว่าเป็น</p><h2 style="font-size:40px;margin:4px 0 6px">${esc(s.name)}</h2><p class="sub">${useOut()?(o?'เข้างานเมื่อ '+hm(o.ts):'ยังไม่ได้ลงเวลาเข้างาน')+' · ':''}ถ้าใช่ กดยืนยัน ถ้าไม่ใช่ กด “ไม่ใช่ฉัน” แล้วสแกนใหม่</p>
-  <div class="big2">${useOut()?`<button class="${o?'':'pri'}" data-type="in">ใช่ · เข้างาน</button><button class="${o?'pri':''}" data-type="out">ใช่ · ออกงาน</button>`:'<button class="pri" data-type="in">ใช่ ลงเวลาเข้างาน</button>'}<button data-act="facescan">ไม่ใช่ฉัน · สแกนใหม่</button><button data-act="close">ยกเลิก</button></div>`);
+  openOv(`<div class="confirm"><img class="donepic" src="${flow.photo}" alt=""><div><p class="sub" style="margin:0">ระบบจำได้ว่าเป็น</p><h2 style="font-size:clamp(30px,5vh,44px);margin:4px 0 6px">${esc(s.name)}</h2><p class="sub">${useOut()?(o?'เข้างานเมื่อ '+hm(o.ts):'ยังไม่ได้ลงเวลาเข้างาน')+' · ':''}ถ้าใช่ กดยืนยัน ถ้าไม่ใช่ กด “ไม่ใช่ฉัน” แล้วสแกนใหม่</p>
+  <div class="big2">${useOut()?`<button class="${o?'':'pri'}" data-type="in">ใช่ · เข้างาน</button><button class="${o?'pri':''}" data-type="out">ใช่ · ออกงาน</button>`:'<button class="pri" data-type="in">ใช่ ลงเวลาเข้างาน</button>'}<div class="two"><button data-act="facescan">ไม่ใช่ฉัน · สแกนใหม่</button><button data-act="close">ยกเลิก</button></div></div></div></div>`);
 }
 function oldScan(){
   if(!app)return $('#qrIn').click();
