@@ -651,7 +651,7 @@ async function loadLine(){
     <div class="bar">${L.linked?'<button data-act="sumsend">ส่งสรุปตอนนี้</button>':''}<button data-act="sumview">ดูตัวอย่างข้อความ</button></div><div id="sumOut"></div>
     <h3>อันดับมาเร็วประจำสัปดาห์</h3>
     <form class="f" id="fWeek"><label class="ck"><input type="checkbox" name="on" ${S.settings.weekly?.on!==false?'checked':''}> ส่งการ์ดอันดับทุกสัปดาห์</label><label>วัน<select name="day">${['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์'].map((d,i)=>`<option value="${i}"${(S.settings.weekly?.day??1)===i?' selected':''}>ทุกวัน${d}</option>`).join('')}</select></label><label>เวลา<input type="time" name="time" value="${esc(S.settings.weekly?.time||'08:30')}"></label><button class="pri">บันทึก</button></form>
-    <p class="note">จัดอันดับจาก 7 วันล่าสุด (จบที่เมื่อวาน): คนที่มาสายและขาดน้อยที่สุดขึ้นก่อน แล้วดูว่ามาก่อนเวลากะเฉลี่ยกี่นาที 3 อันดับแรกขึ้นแท่นพร้อมรูป ทอง เงิน ทองแดง</p>
+    <p class="note">จัดอันดับจาก 7 วันล่าสุด (จบที่เมื่อวาน): เรียงตามเวลาที่มาก่อนเวลากะเฉลี่ย ใครมาเร็วที่สุดขึ้นก่อน 3 อันดับแรกขึ้นแท่นพร้อมรูป ทอง เงิน ทองแดง</p>
     <div class="bar">${L.linked?'<button data-act="wksend">ส่งการ์ดสัปดาห์ตอนนี้</button>':''}<button data-act="wkview">ดูอันดับ</button></div><div id="wkOut"></div>`;
     out.innerHTML=h;
   }catch(e){out.innerHTML=`<p class="err">${esc(e.message)}</p>`}
