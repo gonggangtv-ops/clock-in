@@ -76,7 +76,7 @@ const SCHEMA = [
     active INTEGER NOT NULL DEFAULT 1, created INTEGER, fails INTEGER NOT NULL DEFAULT 0, lock_until INTEGER NOT NULL DEFAULT 0,
     offdays TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS punches (id TEXT PRIMARY KEY, sid TEXT NOT NULL, name TEXT, type TEXT NOT NULL,
-    ts INTEGER NOT NULL, day TEXT NOT NULL, late INTEGER NOT NULL DEFAULT 0, src TEXT, photo TEXT, face TEXT, face_d REAL)`,
+    ts INTEGER NOT NULL, day TEXT NOT NULL, late INTEGER NOT NULL DEFAULT 0, src TEXT, photo TEXT, face TEXT, face_d REAL, shift TEXT)`,
   'CREATE INDEX IF NOT EXISTS punches_day ON punches(day)',
   'CREATE INDEX IF NOT EXISTS punches_sid ON punches(sid, ts)',
   'CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, data TEXT NOT NULL, created INTEGER)',
@@ -96,9 +96,20 @@ class Clock {
     this.conf = new Map();
   }
   async init() {
-    if (!schemaReady) schemaReady = this.db.batch(SCHEMA.map(q => this.db.prepare(q))).catch(e => { schemaReady = null; throw e; });
+    if (!schemaReady) schemaReady = this.migrate().catch(e => { schemaReady = null; throw e; });
     await schemaReady;
     this.conf = new Map((await this.all('SELECT k,v FROM config')).map(r => [r.k, r.v]));
+  }
+  async migrate() {
+    await this.db.batch(SCHEMA.map(q => this.db.prepare(q)));
+    // ฐานข้อมูลเดิมยังไม่มีคอลัมน์เวลากะ: เพิ่ม แล้วใส่กะปัจจุบันให้ประวัติเก่า เปลี่ยนกะทีหลังจะไม่ทำให้ผลย้อนหลังเปลี่ยน
+    if ((await this.all('PRAGMA table_info(punches)')).some(c => c.name === 'shift')) return;
+    try {
+      await this.db.batch([
+        this.db.prepare('ALTER TABLE punches ADD COLUMN shift TEXT'),
+        this.db.prepare('UPDATE punches SET shift=(SELECT shift FROM staff WHERE staff.id=punches.sid)'),
+      ]);
+    } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
   }
   async all(q, ...args) { return (await this.db.prepare(q).bind(...args).all()).results || []; }
   async run(q, ...args) { await this.db.prepare(q).bind(...args).run(); }
@@ -123,14 +134,9 @@ class Clock {
       faceMode: this.cfg('faceMode', 'flag'),
       faceLevel: this.cfg('faceLevel', 'normal'),
       summaryTimes: this.summaryTimes(),
-      bonus: this.bonusWeights(),
     };
   }
   summaryTimes() { return (this.cfg('summaryTimes', '') || '').split(',').filter(isHm).sort(); }
-  bonusWeights() {
-    const d = { base: 100, late: 5, absent: 20, leave: 0, extra: 0 };
-    try { return { ...d, ...JSON.parse(this.cfg('bonus', '{}')) }; } catch { return d; }
-  }
   weekday(day) { const [y, m, d] = day.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); }
   addDays(day, n) {
     const [y, m, d] = day.split('-').map(Number);
@@ -162,6 +168,11 @@ class Clock {
   hm(ts) {
     const d = new Date(ts + this.offset());
     return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes());
+  }
+  // นาทีที่มาก่อนเวลากะ (บวก = มาเร็ว ลบ = มาสาย) จำกัดต่อวันที่ เร็ว 60 / สาย 120
+  // กันวันพิเศษ (เข้ามาเตรียมของ ลืมลงเวลา) ไปดึงค่าเฉลี่ยทั้งช่วง
+  earlyMin(shift, day, ts) {
+    return Math.max(-120, Math.min(60, Math.round((this.localTs(day, shift) - ts) / 60000)));
   }
   async staffRow(id) { return (await this.all('SELECT * FROM staff WHERE id=?', id))[0] || null; }
   async pinHash(pin) {
@@ -375,8 +386,8 @@ class Clock {
       if (o) day = o.day;
     } else late = await this.lateMin(s, now, day);
     const e = { id: randId(), sid: s.id, name: s.name, type, ts: now, day, late, src: via, photo: photoId, face: fc.face };
-    await this.run('INSERT INTO punches(id,sid,name,type,ts,day,late,src,photo,face,face_d) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-      e.id, e.sid, e.name, e.type, e.ts, e.day, e.late, e.src, e.photo, e.face, fc.d);
+    await this.run('INSERT INTO punches(id,sid,name,type,ts,day,late,src,photo,face,face_d,shift) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+      e.id, e.sid, e.name, e.type, e.ts, e.day, e.late, e.src, e.photo, e.face, fc.d, s.shift || '');
 
     if (this.env.LINE_CHANNEL_ACCESS_TOKEN && this.cfg('lineTo')) {
       const job = (async () => {
@@ -501,14 +512,6 @@ class Clock {
       if (Array.isArray(body.summaryTimes)) {
         await this.setCfg('summaryTimes', [...new Set(body.summaryTimes.filter(isHm))].sort().slice(0, 6).join(','));
       }
-      if (body.bonus && typeof body.bonus === 'object') {
-        const b = {};
-        for (const k of ['base', 'late', 'absent', 'leave', 'extra']) {
-          const v = Number(body.bonus[k]);
-          if (isFinite(v)) b[k] = Math.max(-1000, Math.min(1000, Math.round(v * 10) / 10));
-        }
-        await this.setCfg('bonus', JSON.stringify({ ...this.bonusWeights(), ...b }));
-      }
       return { ok: true, settings: this.settings() };
     }
     if (path === 'settings' && method === 'GET') return { settings: this.settings() };
@@ -535,8 +538,8 @@ class Clock {
       }
       const late = type === 'in' ? await this.lateMin(s, ts, body.date) : 0;
       const id = randId();
-      await this.run('INSERT INTO punches(id,sid,name,type,ts,day,late,src,photo) VALUES(?,?,?,?,?,?,?,?,NULL)',
-        id, s.id, s.name, type, ts, body.date, late, 'manual');
+      await this.run('INSERT INTO punches(id,sid,name,type,ts,day,late,src,photo,shift) VALUES(?,?,?,?,?,?,?,?,NULL,?)',
+        id, s.id, s.name, type, ts, body.date, late, 'manual', s.shift || '');
       return { ok: true };
     }
 
@@ -618,7 +621,7 @@ class Clock {
       const from = url.searchParams.get('from') || '', to = url.searchParams.get('to') || '';
       if (!isDay(from) || !isDay(to) || from > to) throw new HttpError(400, 'ช่วงวันที่ไม่ถูกต้อง');
       if (this.addDays(from, 400) < to) throw new HttpError(400, 'เลือกช่วงได้ไม่เกิน 1 ปี');
-      return { rows: await this.attendance(from, to), bonus: this.bonusWeights(), today: this.dayOf(Date.now()) };
+      return { rows: await this.attendance(from, to), today: this.dayOf(Date.now()) };
     }
 
     /* ใบหน้า */
@@ -665,7 +668,7 @@ class Clock {
     const today = this.dayOf(Date.now());
     const last = to < today ? to : today;
     const offs = await this.offsMap(from, to);
-    const punches = (await this.all('SELECT sid,name,type,ts,day,late,face FROM punches WHERE day>=? AND day<=? ORDER BY ts', from, to));
+    const punches = (await this.all('SELECT sid,name,type,ts,day,late,face,shift FROM punches WHERE day>=? AND day<=? ORDER BY ts', from, to));
     const byKey = new Map();
     for (const e of punches) {
       const k = e.sid + '|' + e.day;
@@ -675,7 +678,7 @@ class Clock {
     const rows = [];
     for (const s of (await this.all('SELECT * FROM staff'))) {
       const r = { sid: s.id, name: s.name, active: !!s.active, scheduled: 0, present: 0, absent: 0, leave: 0, off: 0, extra: 0,
-        lateN: 0, lateM: 0, mins: 0, faceBad: 0, absentDays: [], leaveDays: [], extraDays: [] };
+        lateN: 0, lateM: 0, mins: 0, faceBad: 0, days: 0, earlySum: 0, absentDays: [], leaveDays: [], extraDays: [] };
       const start = s.created ? this.dayOf(s.created) : from;
       for (let day = from; day <= last; day = this.addDays(day, 1)) {
         const es = byKey.get(s.id + '|' + day) || [];
@@ -696,19 +699,23 @@ class Clock {
           else if (open) { r.mins += (e.ts - open.ts) / 60000; open = null; }
         }
         if (late > 0 && kind === 'work') { r.lateN++; r.lateM += late; }
+        // เวลาที่ใช้จัดอันดับโบนัส: การเข้างานครั้งแรกของวันที่ต้องทำงาน
+        const first = es.find(e => e.type === 'in');
+        const shift = first && (first.shift || s.shift);
+        if (kind === 'work' && shift && isHm(shift)) { r.days++; r.earlySum += this.earlyMin(shift, day, first.ts); }
       }
       // ชั่วโมงของคู่เข้า-ออกที่ออกหลังวันสุดท้ายของช่วงยังนับในวันเข้างาน (บันทึกใน day ของวันเข้า)
       r.mins = Math.round(r.mins);
       if (r.scheduled || r.present || r.extra || r.leave) rows.push(r);
     }
-    const w = this.bonusWeights();
     for (const r of rows) {
-      r.score = Math.round((w.base - r.lateN * w.late - r.absent * w.absent - r.leave * w.leave + r.extra * w.extra) * 10) / 10;
+      r.avg = r.days ? Math.round(r.earlySum / r.days * 10) / 10 : null;
+      delete r.earlySum;
       r.noLate = r.present > 0 && r.lateN === 0;
       r.noAbsent = r.scheduled > 0 && r.absent === 0;
     }
-    // คนที่ไม่มีวันต้องทำงานในช่วงนี้อยู่ท้ายตาราง
-    rows.sort((a, b) => (b.scheduled > 0) - (a.scheduled > 0) || b.score - a.score || b.present - a.present || a.lateM - b.lateM || a.name.localeCompare(b.name, 'th'));
+    // อันดับคิดจากเวลาอย่างเดียว: มาก่อนเวลากะเฉลี่ยมากสุดขึ้นก่อน คนที่ไม่มีเวลาให้คิดอยู่ท้ายตาราง
+    rows.sort((a, b) => (b.avg !== null) - (a.avg !== null) || (b.avg ?? 0) - (a.avg ?? 0) || a.name.localeCompare(b.name, 'th'));
     return rows;
   }
 
@@ -859,7 +866,7 @@ class Clock {
   async weeklyData(now) {
     const to = this.addDays(this.dayOf(now), -1), from = this.addDays(to, -6);
     const offs = await this.offsMap(from, to);
-    const ins = await this.all("SELECT sid,ts,day,late,photo FROM punches WHERE type='in' AND day>=? AND day<=? ORDER BY ts", from, to);
+    const ins = await this.all("SELECT sid,ts,day,late,photo,shift FROM punches WHERE type='in' AND day>=? AND day<=? ORDER BY ts", from, to);
     const rows = [];
     for (const s of await this.all('SELECT * FROM staff WHERE active=1')) {
       const first = new Map();
@@ -869,9 +876,9 @@ class Clock {
       for (const [day, e] of first) {
         if (e.late > 0) late++;
         if (e.photo) photo = e.photo;
-        if (s.shift && isHm(s.shift)) {
-          // จำกัดไว้ที่ เร็ว 60 / สาย 120 นาทีต่อวัน กันวันพิเศษ (เข้ามาเตรียมของ ลืมลงเวลา) ไปดึงค่าเฉลี่ยทั้งสัปดาห์
-          const early = Math.max(-120, Math.min(60, Math.round((this.localTs(day, s.shift) - e.ts) / 60000)));
+        const shift = e.shift || s.shift;
+        if (shift && isHm(shift)) {
+          const early = this.earlyMin(shift, day, e.ts);
           sum += early; n++;
           if (best === null || early > best) best = early;
         }
@@ -954,7 +961,7 @@ class Clock {
     return { type: 'bubble', size: 'mega', header,
       body: { type: 'box', layout: 'vertical', paddingAll: '16px', contents: body },
       footer: { type: 'box', layout: 'vertical', paddingAll: '12px', contents: [
-        { type: 'button', style: 'primary', color: '#1240E0', height: 'sm', action: { type: 'uri', label: 'ดูคะแนนโบนัส', uri: `${origin}/#admin` } }] } };
+        { type: 'button', style: 'primary', color: '#1240E0', height: 'sm', action: { type: 'uri', label: 'ดูอันดับโบนัส', uri: `${origin}/#admin` } }] } };
   }
 
   async cron() {

@@ -602,14 +602,12 @@ function renderAdmin(){
     loadOffs();
   }
   if(tab==='bonus'){
-    const b=S.settings.bonus||{base:100,late:5,absent:20,leave:0,extra:0};
-    ad.innerHTML=`<h2>สรุปคะแนนเพื่อแจกโบนัส</h2>
+    ad.innerHTML=`<h2>อันดับเวลามาทำงานเพื่อแจกโบนัส</h2>
     <div class="bar"><select id="bRange" style="min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);padding:0 10px">${[['m0','เดือนนี้'],['m1','เดือนที่แล้ว'],['m3','3 เดือนล่าสุด'],['m6','6 เดือนล่าสุด'],['y0','ปีนี้'],['c','กำหนดเอง']].map(([k,v])=>`<option value="${k}"${bon.range===k?' selected':''}>${v}</option>`).join('')}</select>
     <input type="date" id="bFrom" value="${esc(bon.from)}" style="min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);padding:0 10px"><input type="date" id="bTo" value="${esc(bon.to)}" style="min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);padding:0 10px"><button class="pri" data-act="bload">คำนวณ</button><button data-act="bcsv">คัดลอกเป็น CSV</button></div>
     <div class="msg" id="amsg"></div><div id="bOut"><p class="note">กำลังคำนวณ…</p></div>
-    <h3>เกณฑ์คะแนน</h3>
-    <form class="f" id="fBonusW"><label>คะแนนเริ่มต้น<input type="number" step="0.5" name="base" value="${b.base}"></label><label>หักต่อการมาสาย 1 ครั้ง<input type="number" step="0.5" name="late" value="${b.late}"></label><label>หักต่อการขาด 1 วัน<input type="number" step="0.5" name="absent" value="${b.absent}"></label><label>หักต่อการลา 1 วัน<input type="number" step="0.5" name="leave" value="${b.leave}"></label><label>บวกต่อการมาในวันหยุด<input type="number" step="0.5" name="extra" value="${b.extra}"></label><button>บันทึกเกณฑ์</button></form>
-    <p class="note">ขาดงาน = วันที่ต้องทำงานแต่ไม่ได้ลงเวลาเข้า (ไม่นับวันหยุด วันลา วันร้านปิด และวันก่อนเริ่มงาน) · ป้าย “ไม่สาย” และ “ไม่ขาด” คือทำได้ครบทั้งช่วงที่เลือก · ถ้าพนักงานลืมลงเวลา เพิ่มย้อนหลังได้ที่แท็บรายงานรายเดือน</p>`;
+    <h3>วิธีคิด</h3>
+    <p class="note">คิดจากเวลาอย่างเดียว: เทียบเวลาที่มากับเวลาเข้ากะของแต่ละคน แล้วเฉลี่ยต่อวัน ใครมาก่อนเวลาเฉลี่ยมากกว่าได้อันดับสูงกว่า · ขาด ลา และจำนวนวันที่มา ไม่มีผลกับอันดับ · นับเฉพาะวันที่ต้องทำงาน (ไม่นับมาในวันหยุด) · ต่อวันนับเร็วได้สูงสุด 60 นาที สายสูงสุด 120 นาที · คนที่ไม่ได้ตั้งเวลากะจะไม่ถูกจัดอันดับ · ถ้าพนักงานลืมลงเวลา เพิ่มย้อนหลังได้ที่แท็บรายงานรายเดือน</p>`;
     loadBonus();
   }
   if(tab==='line'){ad.innerHTML='<h2>แจ้งเตือนเข้า LINE</h2><div class="msg" id="amsg"></div><div id="lineOut"><p class="note">กำลังโหลด…</p></div>';loadLine()}
@@ -751,18 +749,21 @@ async function loadBonus(){
   try{const r=await api('/api/admin/bonus?from='+bon.from+'&to='+bon.to);bon.rows=r.rows;if(tab==='bonus')drawBonus()}
   catch(e){if(out)out.innerHTML=`<p class="err">${esc(e.message)}</p>`}
 }
+const avgText=m=>m==null?'—':m>0?`เร็ว ${m} น.`:m<0?`สาย ${-m} น.`:'ตรงเวลา';
+// เวลาเฉลี่ยเท่ากันได้อันดับเดียวกัน
+const bonRank=(R,r)=>r.avg==null?'-':R.findIndex(x=>x.avg===r.avg)+1;
 function drawBonus(){
   const out=$('#bOut');if(!out||!bon.rows)return;const R=bon.rows;
   const nl=R.filter(r=>r.noLate&&r.active).length,na=R.filter(r=>r.noAbsent&&r.active).length,both=R.filter(r=>r.noLate&&r.noAbsent&&r.active).length;
   out.innerHTML=`<div class="kp"><div><b>${both}</b><span>ไม่สายและไม่ขาดเลย</span></div><div><b>${nl}</b><span>ไม่สายทั้งช่วง</span></div><div><b>${na}</b><span>ไม่ขาดงานทั้งช่วง</span></div></div>
-  <div class="scroll"><table class="stack"><thead><tr><th>อันดับ</th><th>ชื่อ</th><th>คะแนน</th><th>มาทำงาน</th><th>ขาด</th><th>ลา</th><th>สาย</th><th>มาวันหยุด</th><th class="hrs">ชั่วโมงรวม</th></tr></thead><tbody>${R.map((r,i)=>{
+  <div class="scroll"><table class="stack"><thead><tr><th>อันดับ</th><th>ชื่อ</th><th>เวลาเฉลี่ย</th><th>มาทำงาน</th><th>ขาด</th><th>ลา</th><th>สาย</th><th>มาวันหยุด</th><th class="hrs">ชั่วโมงรวม</th></tr></thead><tbody>${R.map((r,i)=>{
     const det=bon.open===r.sid?`<tr class="det"><td colspan="9">${r.absentDays.length?`<div><b>วันที่ขาด:</b> ${r.absentDays.map(thDate).join(', ')}</div>`:''}${r.leaveDays.length?`<div><b>วันที่ลา:</b> ${r.leaveDays.map(thDate).join(', ')}</div>`:''}${r.extraDays.length?`<div><b>มาในวันหยุด:</b> ${r.extraDays.map(thDate).join(', ')}</div>`:''}${r.faceBad?`<div style="color:var(--red)"><b>ใบหน้าไม่ตรง ${r.faceBad} ครั้ง</b> ตรวจรูปในแท็บรายงาน</div>`:''}${!r.absentDays.length&&!r.leaveDays.length&&!r.extraDays.length&&!r.faceBad?'มาครบทุกวันที่ต้องทำงาน':''}</td></tr>`:'';
-    return `<tr class="click" data-bopen="${esc(r.sid)}"><td class="rank">${i+1}</td><td><b>${esc(r.name)}</b>${r.active?'':' <span class="tag">ลาออกแล้ว</span>'}<br>${r.noLate?'<span class="badge">ไม่สาย</span>':''}${r.noAbsent?'<span class="badge">ไม่ขาด</span>':''}${r.faceBad?'<span class="tag warn">หน้าไม่ตรง '+r.faceBad+'</span>':''}</td><td class="score">${r.score}</td><td class="n">${r.present}/${r.scheduled} วัน</td><td class="n" style="${r.absent?'color:var(--red)':''}">${r.absent}</td><td class="n">${r.leave}</td><td class="n" style="${r.lateN?'color:var(--red)':''}">${r.lateN} ครั้ง · ${r.lateM} น.</td><td class="n">${r.extra}</td><td class="n hrs">${dur(r.mins)}</td></tr>${det}`}).join('')||'<tr><td colspan="9">ยังไม่มีข้อมูลในช่วงนี้</td></tr>'}</tbody></table></div>
-  <p class="note">${thDate(bon.from)} – ${thDate(bon.to)} · แตะชื่อเพื่อดูวันที่ขาด ลา และมาวันหยุด · คะแนน = เริ่มต้น − สาย × ${S.settings.bonus?.late} − ขาด × ${S.settings.bonus?.absent} − ลา × ${S.settings.bonus?.leave} + มาวันหยุด × ${S.settings.bonus?.extra}</p>`;
+    return `<tr class="click" data-bopen="${esc(r.sid)}"><td class="rank">${bonRank(R,r)}</td><td><b>${esc(r.name)}</b>${r.active?'':' <span class="tag">ลาออกแล้ว</span>'}<br>${r.noLate?'<span class="badge">ไม่สาย</span>':''}${r.noAbsent?'<span class="badge">ไม่ขาด</span>':''}${r.faceBad?'<span class="tag warn">หน้าไม่ตรง '+r.faceBad+'</span>':''}</td><td class="score">${avgText(r.avg)}</td><td class="n">${r.present}/${r.scheduled} วัน</td><td class="n" style="${r.absent?'color:var(--red)':''}">${r.absent}</td><td class="n">${r.leave}</td><td class="n" style="${r.lateN?'color:var(--red)':''}">${r.lateN} ครั้ง · ${r.lateM} น.</td><td class="n">${r.extra}</td><td class="n hrs">${dur(r.mins)}</td></tr>${det}`}).join('')||'<tr><td colspan="9">ยังไม่มีข้อมูลในช่วงนี้</td></tr>'}</tbody></table></div>
+  <p class="note">${thDate(bon.from)} – ${thDate(bon.to)} · เรียงตามเวลาเฉลี่ยอย่างเดียว · แตะชื่อเพื่อดูวันที่ขาด ลา และมาวันหยุด</p>`;
 }
 function bonusCsv(){
-  const L=[['อันดับ','ชื่อ','คะแนน','ต้องทำงาน(วัน)','มาทำงาน(วัน)','ขาด','ลา','มาสาย(ครั้ง)','สายรวม(นาที)','มาวันหยุด','ชั่วโมงรวม','ไม่สาย','ไม่ขาด']];
-  (bon.rows||[]).forEach((r,i)=>L.push([i+1,r.name,r.score,r.scheduled,r.present,r.absent,r.leave,r.lateN,r.lateM,r.extra,(r.mins/60).toFixed(2),r.noLate?'ใช่':'',r.noAbsent?'ใช่':'']));
+  const L=[['อันดับ','ชื่อ','เวลาเฉลี่ย(นาที บวก=มาเร็ว)','วันที่ใช้คิดเวลา','ต้องทำงาน(วัน)','มาทำงาน(วัน)','ขาด','ลา','มาสาย(ครั้ง)','สายรวม(นาที)','มาวันหยุด','ชั่วโมงรวม','ไม่สาย','ไม่ขาด']];
+  const R=bon.rows||[];R.forEach(r=>L.push([bonRank(R,r),r.name,r.avg??'',r.days,r.scheduled,r.present,r.absent,r.leave,r.lateN,r.lateM,r.extra,(r.mins/60).toFixed(2),r.noLate?'ใช่':'',r.noAbsent?'ใช่':'']));
   return L.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
 }
 
@@ -924,7 +925,6 @@ document.addEventListener('submit',async ev=>{
     if(fid==='fLine'){await api('/api/admin/settings',{lineMode:f.elements.mode.value});setMsg('บันทึกแล้ว')}
     if(fid==='fWeek'){await api('/api/admin/settings',{weeklyOn:f.elements.on.checked,weeklyDay:+f.elements.day.value,weeklyTime:f.elements.time.value});await refresh();setMsg('บันทึกการส่งอันดับประจำสัปดาห์แล้ว')}
     if(fid==='fSum'){const times=[...f.querySelectorAll('input[type=time]')].map(i=>i.value).filter(Boolean);await api('/api/admin/settings',{summaryTimes:times,summaryPhotos:f.elements.sp.checked});await refresh();loadLine();setMsg(times.length?'บันทึกเวลาสรุปแล้ว':'ปิดการส่งสรุปแล้ว')}
-    if(fid==='fBonusW'){const b={};for(const k of ['base','late','absent','leave','extra'])b[k]=+f.elements[k].value||0;await api('/api/admin/settings',{bonus:b});await refresh();loadBonus();setMsg('บันทึกเกณฑ์คะแนนแล้ว')}
     if(fid==='fAdm'){const r=await api('/api/admin/password',{password:f.elements.p.value});setTok('adm',r.token);f.reset();setMsg('เปลี่ยนรหัสผ่านแล้ว')}
     if(fid==='fMan'){
       await api('/api/admin/manual',{sid:f.elements.sid.value,date:f.elements.date.value,time:f.elements.time.value,type:f.elements.type.value});
